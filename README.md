@@ -7,6 +7,8 @@
 
 CareRing is an AI-powered wellness call platform that places regular phone calls to elderly parents on behalf of their adult children, analyzes voice and speech patterns for health signals, and delivers weekly health reports back to the family.
 
+**Status:** Concept and mockup. Sample data only. No backend.
+
 ---
 
 ## The problem
