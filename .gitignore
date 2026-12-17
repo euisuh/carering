@@ -1,2 +1,7 @@
 CLAUDE.md
 .superpowers/
+# Coding-agent notes (keep out of the repo)
+AGENTS.md
+HANDOFF*.md
+.claude/
+docs/internal/
