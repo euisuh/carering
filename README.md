@@ -109,3 +109,9 @@ The closest existing product is 클로바 케어콜 (Naver/LINE) — but it's B2
 This was our team's entry to the **공군창업경진대회 (Air Force Startup Competition), 2026** — written and designed during my military service. The repo contains the full application document, supporting figures, and a working front-end demo of the guardian app and marketing site.
 
 *Positioning line from the application: "내가 매일 전화드릴 수 없을 때, 케어링이 대신합니다." — "When I can't call every day, CareRing calls for me."*
+
+---
+
+## License
+
+MIT, see [LICENSE](LICENSE).
