@@ -20,8 +20,10 @@ class HtmlLinks(HTMLParser):
                 self.ids.add(value)
         if tag == "meta":
             attributes = dict(attrs)
-            if attributes.get("http-equiv", "").lower() == "refresh":
-                self.links.append(attributes["content"].split("url=", 1)[1].strip())
+            if (attributes.get("http-equiv") or "").lower() == "refresh":
+                match = re.search(r"\burl\s*=\s*(.+)", attributes.get("content") or "", re.I)
+                if match:
+                    self.links.append(match[1].strip().strip("\"'"))
 
 
 root = Path(__file__).resolve().parents[1]

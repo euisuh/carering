@@ -56,3 +56,49 @@ test('demo inline scripts parse', () => {
     }
   }
 });
+
+test('voice-only changes report flagged fields and April 14 is near its threshold', () => {
+  const calls = Array.from({ length: 6 }, (_, index) => ({
+    date: daysBefore(DEMO_DATE, 5 - index), score: 78, lat: 1.8, wpm: 112, pau: 5,
+  }));
+  Object.assign(calls[5], { lat: 2.4, wpm: 103, pau: 8 });
+  const [flag] = trendDips(calls, { includeMetrics: true });
+  assert.equal(flag.date, DEMO_DATE);
+  assert.deepEqual(flag.metrics.map(metric => metric.field), ['lat', 'wpm', 'pau']);
+  assert.equal(findCall('2026-04-14').status, '관심');
+});
+
+test('baseline excludes stale dates, duplicates and scores outside 0–100', () => {
+  const history = Array.from({ length: 5 }, (_, index) => ({
+    date: daysBefore(DEMO_DATE, index + 1), score: 78,
+  }));
+  const target = { date: DEMO_DATE, score: 69 };
+  assert.equal(trendDips([...history, target]).length, 1);
+  assert.deepEqual(trendDips([...history, history[0], target]), []);
+  assert.deepEqual(trendDips([{ ...history[0], score: 101 }, ...history.slice(1), target]), []);
+  assert.deepEqual(trendDips([...history, { ...target, score: -1 }]), []);
+  assert.deepEqual(trendDips([...history, { ...target, date: '2026-05-10' }]), []);
+});
+
+test('period comparison uses earlier period averages and handles missing values', () => {
+  const { previousPeriodCalls } = require('../demo/call-data.js');
+  const previous = previousPeriodCalls('week');
+  assert.deepEqual([previous[0].date, previous.at(-1).date], ['2026-04-06', '2026-04-12']);
+  assert.deepEqual(summarize([81, null, 72], [78, 75]), { average: 76.5, delta: 0 });
+  assert.deepEqual(summarize([78], []), { average: 78, delta: null });
+});
+
+test('seeded study reproduces labeled gaps, drift and voice-only events', () => {
+  const { generateStudy, evaluateStudy } = require('../scripts/generate-benchmark.cjs');
+  const data = generateStudy(7, 30, 60);
+  assert.deepEqual(data, generateStudy(7, 30, 60));
+  assert.notDeepEqual(data, generateStudy(8, 30, 60));
+  const gap = data.find(series => series.scenario === 'gap');
+  assert.deepEqual(trendDips(gap.calls), []);
+  const voice = data.find(series => series.scenario === 'latency');
+  assert.equal(trendDips(voice.calls, { includeMetrics: true })[0].metrics[0].field, 'lat');
+  const results = evaluateStudy(data);
+  assert.equal(results.expectedEvents, 21);
+  assert.ok(results.detectedEvents > 0 && results.meanDelayDays >= 0);
+  assert.ok(results.precision > 0 && results.precision <= 1);
+});

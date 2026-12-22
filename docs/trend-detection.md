@@ -1,10 +1,19 @@
 # CareRing trend detector and synthetic data
 
-CareRing compares each call's demo emotion score with the same person's previous scores. The browser uses the detector in [call-data.js](../demo/call-data.js). Pass one person's records per run. Record dates sort in ascending order, with one call per date. Gaps in call dates are allowed.
+Pass one person's records to the detector in [call-data.js](../demo/call-data.js). It sorts observations by calendar date and excludes invalid dates and all records on duplicate dates. Each metric uses up to seven valid observations from the preceding 14 days and requires at least five. Missing or invalid values are excluded independently for each metric.
 
-For each call, take the median of the previous seven scores, or all available preceding scores when there are five or six. Calculate the median absolute deviation (MAD) from that median. Flag the call if its score is at least `max(6, 3 × MAD)` points below the median. The six-point floor keeps a stable baseline from flagging trivial changes. The current score and future scores never contribute to its baseline. The demo's April 4 score of 69 falls eight points below its baseline of 77.
+For each metric, calculate the median and median absolute deviation (MAD) of those observations. Measure the current change in the direction below and flag it at or above the threshold `max(floor, 3 × MAD)`. The current observation and future observations never contribute to the baseline.
 
-The thresholds are illustrative. Flags are prompts for a wellness check and have no diagnostic use. A rolling baseline can adapt to a sustained change. The demo contains fabricated metrics and does not perform audio or speech analysis.
+| Metric | Flag direction | Floor |
+|---|---|---:|
+| Emotion score | Lower | 6 points |
+| Response latency | Higher | 0.6 seconds |
+| Speech rate | Lower | 9 WPM |
+| Pauses | Higher | 3 pauses |
+
+The history badge is `주의` if any metric crosses its threshold, `관심` if any metric reaches two-thirds of its threshold without crossing, and `정상` otherwise. A call may have insufficient history for one or more metrics. The insights list the relevant metrics and baselines alongside the badge. On April 4 the score of 69 fell eight points below its baseline of 77, crossing the six-point threshold. On April 14 the score and pause count approached their thresholds.
+
+These illustrative rules prompt wellness check-ins. A rolling baseline can adapt to sustained change or miss slow drift. All records are synthetic and the demo uses precomputed features.
 
 ## Call record format
 
@@ -15,16 +24,32 @@ The thresholds are illustrative. Flags are prompts for a wellness check and have
 | `dur` | string | Display duration, e.g. `8m 42s` |
 | `score` | number | Synthetic emotion score between 0 and 100 |
 | `lat` | number | Average response latency in seconds |
-| `wpm` | number | Demo speech rate in words per minute |
+| `wpm` | number | Synthetic speech rate in words per minute |
 | `pau` | integer | Count of pauses of at least one second |
-| `status` | string | Demo label, one of `정상`, `관심`, or `주의` |
+| `status` | string | Badge derived by the demo from the metrics |
 | `note` | string | Fictional call note, empty when no note is available |
+
+In Node, `require('./demo/call-data.js').trendDips(calls, { includeMetrics: true })` returns the flagged dates with each flagged metric's value and baseline. `trendSignals(calls)` also returns near-threshold evidence and the badge for each date.
 
 ## Reproduce the benchmark
 
 ```sh
-node scripts/generate-benchmark.cjs > /tmp/carering-benchmark.json
+node scripts/generate-benchmark.cjs --results
+node scripts/generate-benchmark.cjs --study --persons 50 --days 180 --seed 7 > calls.json
+node scripts/generate-benchmark.cjs --persons 50 --days 180 --seed 7 --format csv > calls.csv
 node --test tests/analytics.test.cjs
 ```
 
-The JSON contains a stable series and a series with one isolated dip followed by recovery. Each case has an `id`, a `calls` array, and `expectedDipDates` that label the injected dip. The cases exercise expected behavior on synthetic scores.
+The generator cycles through stable, isolated-dip, two-dip, noisy, gradual decline, sustained decline, weekday variation, long gap, and three voice-only scenarios. Each synthetic person has an ID, a scenario, call records, and inclusive event intervals with the affected field. The CSV flattens the records and places that field in `event_field` on labeled dates. A severe score after the long gap tests the detector's abstention with insufficient recent history. The no-argument command keeps the original two exact-match fixtures.
+
+Default results for seed 7, 30 people, and 60 calendar days per person
+
+| Measure | Rolling median/MAD |
+|---|---:|
+| Alert precision | 64.6% |
+| Event recall | 95.2% (20 of 21) |
+| False alerts | 17 |
+| False alerts per 100 unlabeled calls | 1.09 |
+| Mean delay among detected events | 0.6 days |
+
+An alert matches when its date and a flagged field overlap a labeled event. Recall counts events with at least one match. Delay uses the first match and omits missed events. The simulated population and injected changes are designed to exercise the rule, with no clinical or population-level interpretation.

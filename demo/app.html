@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <link rel="icon" href="../figures/favicon.svg" type="image/svg+xml">
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>CareRing</title>
@@ -209,7 +210,7 @@
     .chart-svg { width: 100%; display: block; overflow: visible; }
     .chart-x-labels {
       display: flex; justify-content: space-between;
-      padding: 0 8px; margin-top: 4px;
+      margin-top: 4px;
     }
     .chart-x-label { font-size: 10px; color: var(--muted-2); }
 
@@ -267,7 +268,6 @@
       gap: 16px; margin-bottom: 16px;
     }
     .mini-chart-card .chart-wrap { padding: 16px 16px 8px; }
-    .mini-chart-card .chart-x-labels { padding: 0 4px; }
 
     .insight-card .card-body {
       display: flex; gap: 16px; align-items: flex-start;
@@ -395,7 +395,7 @@
           <div class="parent-info" style="flex:1;">
             <h2>김순자 <span>· 74세</span></h2>
             <div style="margin-top:6px;">
-              <span class="badge badge-green"><span class="dot"></span>정상 범위</span>
+              <span class="badge" id="latest-status"></span>
             </div>
             <div class="parent-meta">
               <span class="meta-item">📍 서울 강북구</span>
@@ -404,7 +404,7 @@
             </div>
           </div>
           <div style="text-align:right; flex-shrink:0;">
-            <div style="font-size:11px; color:var(--muted); margin-bottom:4px;">오늘 마지막 통화</div>
+            <div style="font-size:11px; color:var(--muted); margin-bottom:4px;">최근 통화</div>
             <div style="font-size:15px; font-weight:700;" id="latest-time"></div>
             <div style="font-size:12px; color:var(--muted);" id="latest-note"></div>
           </div>
@@ -657,80 +657,8 @@
 </div>
 
 <script src="call-data.js"></script>
+<script src="charts.js"></script>
 <script>
-function renderChart(svgId, labelsId, values, opts = {}) {
-  const svg = document.getElementById(svgId);
-  if (!svg) return;
-  values = values.filter(Number.isFinite);
-  const { average } = summarize(values);
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', average === null ? opts.label + ', 기록 없음'
-    : opts.label + ', 평균 ' + average.toFixed(1));
-  const labelsEl = document.getElementById(labelsId);
-  labelsEl.replaceChildren();
-  svg.replaceChildren();
-  if (!values.length) {
-    labelsEl.textContent = '표시할 통화 기록이 없습니다.';
-    return;
-  }
-  const W = 500;
-  const H = parseInt(svg.getAttribute('height')) || 110;
-  const padLeft = 10, padRight = 10, padTop = 12, padBottom = 8;
-  const cW = W - padLeft - padRight;
-  const cH = H - padTop - padBottom;
-
-  const color  = opts.color  || '#2563eb';
-  const minVal = opts.min !== undefined ? opts.min : Math.min(...values) - (Math.max(...values) - Math.min(...values)) * 0.15;
-  const maxVal = opts.max !== undefined ? opts.max : Math.max(...values) + (Math.max(...values) - Math.min(...values)) * 0.15;
-  const range  = maxVal - minVal || 1;
-
-  const pts = values.map((v, i) => ({
-    x: padLeft + (i / Math.max(values.length - 1, 1)) * cW,
-    y: padTop  + (1 - (v - minVal) / range) * cH
-  }));
-
-  // Smooth bezier path
-  let line = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
-  for (let i = 1; i < pts.length; i++) {
-    const t = 0.35;
-    const cp1x = (pts[i-1].x + (pts[i].x - pts[i-1].x) * t).toFixed(1);
-    const cp2x = (pts[i].x   - (pts[i].x - pts[i-1].x) * t).toFixed(1);
-    line += ` C${cp1x},${pts[i-1].y.toFixed(1)} ${cp2x},${pts[i].y.toFixed(1)} ${pts[i].x.toFixed(1)},${pts[i].y.toFixed(1)}`;
-  }
-  const area = line + ` L${pts[pts.length-1].x.toFixed(1)},${H} L${pts[0].x.toFixed(1)},${H} Z`;
-
-  const gradId = 'g' + svgId;
-  const gridLines = [0.25, 0.5, 0.75].map(r =>
-    `<line x1="${padLeft}" y1="${(padTop + r * cH).toFixed(1)}" x2="${W - padRight}" y2="${(padTop + r * cH).toFixed(1)}" stroke="#f0f1f3" stroke-width="1"/>`
-  ).join('');
-
-  const lastPt = pts[pts.length - 1];
-
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%"   stop-color="${color}" stop-opacity="0.12"/>
-        <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    ${gridLines}
-    <path d="${area}" fill="url(#${gradId})"/>
-    <path d="${line}" fill="none" stroke="${color}" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${lastPt.x.toFixed(1)}" cy="${lastPt.y.toFixed(1)}" r="4" fill="${color}" stroke="white" stroke-width="2"/>
-  `;
-
-  const step = Math.max(1, Math.ceil(opts.labels.length / 6));
-  opts.labels.forEach((label, index) => {
-    if (index % step !== 0 && index !== opts.labels.length - 1) return;
-    const span = document.createElement('span');
-    span.className = 'chart-x-label';
-    span.textContent = label;
-    labelsEl.append(span);
-  });
-}
-
 // ─── TABS ───────────────────────────────────────────────────────
 
 function switchTab(tabId) {
@@ -776,13 +704,13 @@ document.querySelectorAll('.period-btn').forEach(btn => {
 function updateInsight() {
   const calls = periodCalls(currentPeriod);
   const period = PERIODS[currentPeriod];
-  const labels = calls.map(call => call.date.slice(5));
+  const previous = previousPeriodCalls(currentPeriod);
   for (const [key, metric] of Object.entries(METRICS)) {
     const values = calls.map(call => call[metric.field]);
-    const { average, delta } = summarize(values);
+    const { average, delta } = summarize(values, previous.map(call => call[metric.field]));
     const direction = Math.sign(delta ?? 0);
-    const text = delta === null ? '비교 기록 부족' : direction === 0 ? '변화 없음'
-      : `${direction > 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}${metric.unit}`;
+    const text = delta === null ? '이전 기간 기록 부족' : direction === 0 ? '이전 기간 평균과 동일'
+      : `이전 기간 평균 대비 ${direction > 0 ? '▲' : '▼'} ${Math.abs(delta).toFixed(1)}${metric.unit}`;
     document.getElementById('sum-' + key).textContent = average === null ? '—'
       : average.toFixed(1) + metric.unit;
     const summary = document.getElementById('sum-' + key + '-d');
@@ -793,18 +721,13 @@ function updateInsight() {
     const badge = document.getElementById(key + '-delta');
     badge.textContent = text;
     badge.className = 'badge badge-' + (tone > 0 ? 'green' : tone < 0 ? 'amber' : 'blue');
-    renderChart('chart-' + key, 'chart-' + key + '-labels', values,
-      { ...metric, label: metric.label + ' ' + period, labels });
+    renderChart('chart-' + key, 'chart-' + key + '-labels', calls,
+      { ...metric, label: metric.label + ' ' + period });
   }
 
-  const dates = new Set(calls.map(call => call.date));
-  const dips = trendDips(CALL_HISTORY).filter(flag => dates.has(flag.date));
-  const available = calls.length ? `${labels[0]}~${labels.at(-1)} · ${calls.length}건` : '기록 없음';
-  document.getElementById('insight-period-label').textContent = available;
-  const findings = dips.map(flag => `${flag.date.slice(5)} ${flag.score}점 (개인 기준선 ${flag.baseline}점)`);
-  document.getElementById('insight-text').textContent = (findings.length
-    ? '기준선보다 낮은 감정 점수: ' + findings.join(', ') + '.'
-    : '비교 가능한 기록에서 기준선보다 크게 낮은 점수는 없었습니다.')
+  document.getElementById('insight-period-label').textContent = calls.length
+    ? `${calls[0].date.slice(5)}~${calls.at(-1).date.slice(5)} · ${calls.length}건` : '기록 없음';
+  document.getElementById('insight-text').textContent = trendDescription(calls)
     + ' 일상 안부 확인을 위한 참고 정보이며 의학적 판단에 사용할 수 없습니다.';
 }
 
@@ -849,6 +772,11 @@ function renderHistory() {
   visible.sort((a, b) => (descending ? -1 : 1) * (sortField === 'date'
     ? a.date.localeCompare(b.date) : a.score - b.score));
   tbody.replaceChildren();
+  if (!visible.length) {
+    const cell = tbody.insertRow().insertCell();
+    cell.colSpan = 10;
+    cell.textContent = '표시할 통화 기록이 없습니다.';
+  }
   visible.forEach(call => appendCall(tbody, call, true));
   document.getElementById('history-count').textContent = visible.length + '건 표시 중';
 }
@@ -866,20 +794,31 @@ document.querySelectorAll('[data-sort]').forEach(button => {
   });
 });
 
-const latest = CALL_HISTORY[0];
-document.getElementById('latest-time').textContent = latest.time;
-document.getElementById('latest-note').textContent = latest.dur + ' · 감정 점수 ' + latest.score;
-document.getElementById('latest-latency').textContent = latest.lat + 's';
-document.getElementById('latest-speech').textContent = latest.wpm + ' WPM';
-document.getElementById('latest-score').textContent = latest.score + '/100';
-document.getElementById('latest-chart-score').textContent = latest.score;
+const orderedCalls = callsBetween(CALL_HISTORY, '0000', DEMO_DATE);
+const latest = orderedCalls.at(-1);
+document.getElementById('latest-time').textContent = latest
+  ? latest.date.slice(5) + ' ' + latest.time : '기록 없음';
+const latestStatus = document.getElementById('latest-status');
+latestStatus.textContent = latest?.status ?? '기록 없음';
+latestStatus.classList.add('badge-' + ({ 정상: 'green', 관심: 'amber', 주의: 'red' }[latest?.status] ?? 'blue'));
+document.getElementById('latest-note').textContent = latest ? latest.dur + ' · 감정 점수 ' + latest.score : '—';
+document.getElementById('latest-latency').textContent = latest ? latest.lat + 's' : '—';
+document.getElementById('latest-speech').textContent = latest ? latest.wpm + ' WPM' : '—';
+document.getElementById('latest-score').textContent = latest ? latest.score + '/100' : '—';
+document.getElementById('latest-chart-score').textContent = latest?.score ?? '—';
 document.getElementById('home-call-count').textContent = periodCalls('month').length + '건';
 const homeCalls = callsBetween(CALL_HISTORY, daysBefore(DEMO_DATE, 13), DEMO_DATE);
-const homeScores = homeCalls.map(call => call.score);
-document.getElementById('home-average').textContent = mean(homeScores).toFixed(1);
-renderChart('home-chart', 'home-chart-labels', homeScores,
-  { ...METRICS.emotional, label: '감정 점수 최근 14일', labels: homeCalls.map(call => call.date.slice(5)) });
-CALL_HISTORY.slice(0, 5).forEach(call => appendCall(document.getElementById('recent-calls-body'), call));
+const { average: homeAverage } = summarize(homeCalls.map(call => call.score));
+document.getElementById('home-average').textContent = homeAverage?.toFixed(1) ?? '—';
+renderChart('home-chart', 'home-chart-labels', homeCalls,
+  { ...METRICS.emotional, label: '감정 점수 최근 14일' });
+const recent = document.getElementById('recent-calls-body');
+orderedCalls.slice(-5).reverse().forEach(call => appendCall(recent, call));
+if (!orderedCalls.length) {
+  const cell = recent.insertRow().insertCell();
+  cell.colSpan = 6;
+  cell.textContent = '표시할 통화 기록이 없습니다.';
+}
 renderHistory();
 updateInsight();
 if (location.hash === '#nav-history') switchTab('history');
