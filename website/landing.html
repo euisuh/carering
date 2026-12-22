@@ -253,6 +253,8 @@
       font-size: 13px; color: var(--muted);
       background: var(--bg-2);
     }
+    footer a { color: inherit; }
+    body { word-break: keep-all; }
     footer strong { color: var(--text); }
 
     @media (max-width: 860px) {
@@ -263,6 +265,10 @@
       .features-grid { grid-template-columns: repeat(2,1fr); }
       .pricing-grid { grid-template-columns: 1fr; }
       .team-grid { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 480px) {
+      .nav-links { display: none; }
+      .features-grid, .team-grid, .steps { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -278,7 +284,7 @@
       <a href="#pricing">요금제</a>
       <a href="#team">팀</a>
     </div>
-    <a href="app.html" class="nav-cta">데모 보기</a>
+    <a href="../demo/app.html" class="nav-cta">데모 보기</a>
   </div>
 </nav>
 
@@ -290,7 +296,7 @@
       <h1>AI가 매일<br>어르신께 전화하고,<br><em>가족에게 리포트</em>를<br>보내드립니다.</h1>
       <p>케어링은 AI가 고령의 부모님께 정기적으로 전화를 드리고, 음성 분석으로 건강 변화를 추적해 보호자에게 주간 리포트를 전달하는 AI 안부 전화 플랫폼입니다.</p>
       <div class="hero-actions">
-        <a href="app.html" class="btn-primary">보호자 앱 데모 보기</a>
+        <a href="../demo/app.html" class="btn-primary">보호자 앱 데모 보기</a>
         <a href="#how" class="btn-outline">어떻게 동작하나요?</a>
       </div>
     </div>
@@ -546,6 +552,7 @@
 <footer>
   <p><strong>CareRing (케어링)</strong> — 공군창업경진대회 2026 출품작</p>
   <p style="margin-top:8px;">"내가 매일 전화드릴 수 없을 때, 케어링이 대신합니다."</p>
+  <p><a href="https://github.com/euisuh/carering">GitHub 저장소</a></p>
 </footer>
 
 <script>

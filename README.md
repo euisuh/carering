@@ -1,5 +1,7 @@
 # CareRing (케어링)
 
+[GitHub Pages (pending deployment)](https://euisuh.github.io/carering/) · [Interactive demo source](demo/app.html) · [Demo screens](demo/index.html)
+
 > AI가 매일 어르신께 전화하고, 가족에게 건강 리포트를 보내드립니다.
 
 **Competition entry — 공군창업경진대회 (Air Force Startup Competition), 2026**
@@ -67,7 +69,18 @@ I designed:
 | 스탠다드 | ₩19,900/mo | 매일 통화, 그래프 리포트, 이상 징후 알림 |
 | 프리미엄 | ₩34,900/mo | 매일 통화 + 어르신 발신 무제한, 월간 PDF, 5인 공유 |
 
-A working demo of the guardian-facing app is in [`demo/app.html`](demo/app.html) — three tabs (홈 / 분석 / 통화 기록) with live charts rendered from sample data, no external dependencies.
+The [interactive guardian demo](demo/app.html) shows home, analytics, and call history. Charts, averages, first-to-last changes, and call details use the same synthetic records. The snapshot ends on April 16, 2026. The 30- and 90-day views contain the same observations when no older records are available. The [emergency alert](demo/emergency_alert.html) is a separate fictional scenario.
+
+## Run locally
+
+Open [index.html](index.html) in a browser or serve the repository with `python3 -m http.server`. The [landing page](website/landing.html) is the canonical marketing page. The GitHub Pages publishing source is intended to be `master` and `/(root)`. [GitHub Pages setup guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+
+```sh
+node --test tests/analytics.test.cjs
+python3 tests/check-links.py
+```
+
+The site requires no build. See the [trend detector, call format, and reproducible synthetic benchmark](docs/trend-detection.md).
 
 ---
 
@@ -106,7 +119,7 @@ The closest existing product is 클로바 케어콜 (Naver/LINE) — but it's B2
 
 ## Status
 
-This was our team's entry to the **공군창업경진대회 (Air Force Startup Competition), 2026** — written and designed during my military service. The repo contains the full application document, supporting figures, and a working front-end demo of the guardian app and marketing site.
+This was our team's entry to the **공군창업경진대회 (Air Force Startup Competition), 2026** — written and designed during my military service. The repo contains the [full competition application (Korean)](application_v1.md), supporting figures, and a working front-end demo of the guardian app and marketing site.
 
 *Positioning line from the application: "내가 매일 전화드릴 수 없을 때, 케어링이 대신합니다." — "When I can't call every day, CareRing calls for me."*
 

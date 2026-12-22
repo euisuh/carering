@@ -52,6 +52,7 @@
     .t-speaker.ai { color: var(--accent); }
     .t-speaker.elder { color: var(--green); }
     .t-bubble { background: var(--surface2); border-radius: 8px; padding: 0.6rem 0.875rem; font-size: 13px; color: #ccc; line-height: 1.5; flex: 1; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -76,40 +77,42 @@
 
   <div class="main">
     <div class="topbar">
-      <div class="topbar-title">통화 상세 — 4월 13일</div>
-      <a href="dashboard.html" class="topbar-back">← 대시보드로</a>
+      <div class="topbar-title">통화 상세</div>
+      <a href="app.html#nav-history" class="topbar-back">← 통화 기록</a>
     </div>
     <div class="content">
       <div class="page-header">
-        <h1>김순자님 · 4월 13일 오전 10:24</h1>
-        <div class="sub">통화 완료 · 8분 42초 · 정상</div>
+        <h1 id="call-title">통화 상세</h1>
+        <div class="sub" id="call-summary"></div>
       </div>
 
       <!-- Metrics bar -->
-      <div class="metrics-bar">
+      <div class="metrics-bar" id="call-metrics" hidden>
         <div class="metric">
           <div class="metric-label">통화 시간</div>
-          <div class="metric-value">8<span style="font-size:1rem;font-weight:400;color:var(--muted)">m</span> 42<span style="font-size:1rem;font-weight:400;color:var(--muted)">s</span></div>
+          <div class="metric-value"></div>
         </div>
         <div class="metric">
           <div class="metric-label">평균 응답 지연</div>
-          <div class="metric-value">1.9<span style="font-size:1rem;font-weight:400;color:var(--muted)">s</span></div>
+          <div class="metric-value"></div>
         </div>
         <div class="metric">
           <div class="metric-label">발화 속도</div>
-          <div class="metric-value">108<span style="font-size:1rem;font-weight:400;color:var(--muted)"> WPM</span></div>
+          <div class="metric-value"></div>
         </div>
         <div class="metric">
           <div class="metric-label">감정 점수</div>
-          <div class="metric-value" style="color:var(--green)">81<span style="font-size:1rem;font-weight:400;color:var(--muted)">/100</span></div>
+          <div class="metric-value"></div>
         </div>
       </div>
 
+      <p id="call-note" hidden></p>
+      <div id="call-excerpt" hidden>
       <!-- Emotional arc chart -->
       <div class="card">
         <div class="card-title">감정 흐름 (통화 전 구간)</div>
         <div style="height:100px; position:relative;">
-          <svg viewBox="0 0 520 90" preserveAspectRatio="none" style="width:100%;height:100%;">
+          <svg role="img" aria-label="4월 13일 예시 통화 감정 점수 흐름" viewBox="0 0 520 90" preserveAspectRatio="none" style="width:100%;height:100%;">
             <defs>
               <linearGradient id="arcg" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="#4f8ef7" stop-opacity="0.25"/>
@@ -175,8 +178,31 @@
         </div>
       </div>
 
+      </div>
     </div>
   </div>
 </div>
+<script src="call-data.js"></script>
+<script>
+const date = new URLSearchParams(location.search).get('d');
+const call = findCall(date ?? '2026-04-13');
+const summary = document.getElementById('call-summary');
+if (call) {
+  document.getElementById('call-title').textContent = '김순자님 · ' + call.date + ' ' + call.time;
+  summary.textContent = '통화 완료 · ' + call.status;
+  const metrics = document.getElementById('call-metrics');
+  const values = [call.dur, call.lat + 's', call.wpm + ' WPM', call.score + '/100'];
+  metrics.querySelectorAll('.metric-value').forEach((node, index) => {
+    node.textContent = values[index];
+  });
+  metrics.hidden = false;
+  const note = document.getElementById('call-note');
+  note.textContent = call.note ? '메모: ' + call.note : '메모 없음';
+  note.hidden = false;
+  document.getElementById('call-excerpt').hidden = call.date !== '2026-04-13';
+} else {
+  summary.textContent = '선택한 통화 기록을 찾을 수 없습니다.';
+}
+</script>
 </body>
 </html>
