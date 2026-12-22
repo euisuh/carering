@@ -37,6 +37,14 @@ for folder in (root, root / "demo", root / "website", root / "docs"):
             page.links.extend(re.findall(r"\]\(([^\s)]+)\)", content))
         pages[path] = page
 
+def target_ids(target):
+    if target not in pages:
+        page = HtmlLinks()
+        page.feed(target.read_text(encoding="utf-8"))
+        return page.ids
+    return pages[target].ids
+
+
 errors = []
 count = 0
 for path, page in pages.items():
@@ -50,7 +58,7 @@ for path, page in pages.items():
             target /= "index.html"
         fragment = unquote(url.fragment)
         if not target.is_file() or (
-            fragment and target.suffix == ".html" and fragment not in pages[target].ids
+            fragment and target.suffix == ".html" and fragment not in target_ids(target)
         ):
             errors.append(f"{path.relative_to(root)}: {value}")
 

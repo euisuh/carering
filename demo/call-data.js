@@ -87,41 +87,72 @@ const TREND_RULES = {
   pau: { floor: 3, direction: 1 },
 };
 
+function validCall(call) {
+  if (!call || typeof call.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(call.date)) return false;
+  const timestamp = Date.parse(call.date);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === call.date
+    && (call.time == null || (typeof call.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(call.time)));
+}
+
 function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
-  const ordered = calls.filter(call => {
-    if (!call || typeof call.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(call.date)) return false;
-    const timestamp = Date.parse(call.date);
-    return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === call.date
-      && (call.time == null || (typeof call.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(call.time)));
-  }).sort((a, b) => callId(a).localeCompare(callId(b)));
+  const ordered = calls.filter(validCall).sort((a, b) => callId(a).localeCompare(callId(b)));
   const counts = new Map();
+  const timedDates = new Set();
   for (const call of ordered) {
     const id = callId(call);
     counts.set(id, (counts.get(id) ?? 0) + 1);
+    if (call.time) timedDates.add(call.date);
   }
-
+  const ambiguous = call => counts.get(callId(call)) > 1 || (!call.time && timedDates.has(call.date));
   const validValue = (value, field) => Number.isFinite(value) && value >= 0
     && (field !== 'score' || value <= 100)
     && (field !== 'pau' || Number.isInteger(value));
 
-  let start = 0;
-  return ordered.map((call, index) => {
+  const rules = Object.entries(TREND_RULES);
+  const recent = Object.fromEntries(rules.map(([field]) => [field, []]));
+  const reference = Object.fromEntries(rules.map(([field]) => [field, []]));
+  function remember(windows, call) {
+    for (const [field] of rules) {
+      if (!validValue(call[field], field)) continue;
+      const window = windows[field];
+      window.push(call);
+      if (window.length > 7) window.shift();
+    }
+  }
+
+  let referenceIndex = 0;
+  return ordered.map(call => {
     const id = callId(call);
-    if (counts.get(id) > 1) return { id, date: call.date, metrics: [], status: '기록 부족' };
+    if (ambiguous(call)) return { id, date: call.date, metrics: [], status: '기록 부족' };
     const cutoff = daysBefore(call.date, 14);
-    while (ordered[start].date < cutoff) start++;
-    const recent = ordered.slice(start, index).filter(record => counts.get(callId(record)) === 1);
-    const metrics = Object.entries(TREND_RULES).flatMap(([field, { floor, direction }]) => {
+    const referenceCutoff = daysBefore(call.date, 42);
+    while (referenceIndex < ordered.length && ordered[referenceIndex].date < cutoff) {
+      const previous = ordered[referenceIndex++];
+      if (!ambiguous(previous)) remember(reference, previous);
+    }
+
+    const metrics = rules.flatMap(([field, { floor, direction }]) => {
       const value = call[field];
       if (!validValue(value, field)) return [];
-      const prior = recent.filter(record => validValue(record[field], field)).slice(-7).map(record => record[field]);
+      const prior = recent[field].filter(record => record.date >= cutoff).map(record => record[field]);
       if (prior.length < 5) return [];
       const baseline = median(prior);
       const mad = median(prior.map(record => Math.abs(record - baseline)));
       const threshold = Number(Math.max(floor * floorScale, madMultiplier * mad).toFixed(10));
       const change = Number((direction * (value - baseline)).toFixed(10));
-      return [{ field, value, baseline, flagged: change >= threshold, near: change >= Number((threshold * 2 / 3).toFixed(10)) }];
+      const flagged = change >= threshold;
+      const near = change >= Number((threshold * 2 / 3).toFixed(10));
+      if (flagged || near) return [{ field, value, baseline, flagged, near }];
+
+      const older = reference[field].filter(record => record.date >= referenceCutoff).map(record => record[field]);
+      const referenceBaseline = older.length >= 5 ? median(older) : baseline;
+      const drift = Number((direction * (value - referenceBaseline)).toFixed(10));
+      if (older.length >= 5 && drift >= Number((floor * floorScale).toFixed(10))) {
+        return [{ field, value, baseline, flagged, near: true, referenceBaseline }];
+      }
+      return [{ field, value, baseline, flagged, near }];
     });
+    remember(recent, call);
     const status = metrics.some(metric => metric.flagged) ? '주의'
       : metrics.some(metric => metric.near) ? '관심' : metrics.length ? '정상' : '기록 부족';
     return { id, date: call.date, metrics, status };
@@ -141,15 +172,15 @@ for (const call of CALL_HISTORY) call.status = demoStatuses.get(call.id) ?? '기
 
 function trendDescription(calls, history = CALL_HISTORY) {
   if (!calls.length) return '표시할 통화 기록이 없습니다.';
-  const ids = new Set(calls.map(callId));
+  const ids = new Set(calls.filter(validCall).map(callId));
   const signals = trendSignals(history).filter(signal => ids.has(signal.id));
   const insufficient = '개인 기준선을 계산할 통화 기록이 부족합니다.';
   if (!signals.some(signal => signal.metrics.length)) return insufficient;
   const findings = signals.filter(signal => ['주의', '관심'].includes(signal.status)).map(({ id, date, status, metrics }) => {
     const labels = metrics.filter(metric => status === '주의' ? metric.flagged : metric.near)
-      .map(({ field, value, baseline }) => {
+      .map(({ field, value, baseline, referenceBaseline }) => {
         const { label, unit } = Object.values(METRICS).find(metric => metric.field === field);
-        return label + ' ' + value + unit + ' (기준선 ' + baseline + unit + ')';
+        return label + ' ' + value + unit + ' (기준선 ' + (referenceBaseline ?? baseline) + unit + ')';
       });
     const label = history.filter(call => call?.date === date).length > 1
       ? id.slice(5).replace('T', ' ') : date.slice(5);
@@ -167,6 +198,6 @@ function findCall(id) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CALL_HISTORY, DEMO_DATE, METRICS, daysBefore, callsBetween,
+  module.exports = { CALL_HISTORY, DEMO_DATE, METRICS, TREND_RULES, daysBefore, callsBetween,
     periodCalls, previousPeriodCalls, summarize, trendDips, trendSignals, trendDescription, findCall };
 }

@@ -1,3 +1,4 @@
+const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { Script } = require('node:vm');
@@ -114,7 +115,7 @@ test('default benchmark output matches the published study', () => {
   const defaults = evaluateStudy(data);
   assert.deepEqual(defaults, {
     persons: 30, expectedEvents: 21, detectedEvents: 20, expectedAbstentions: 3, eventsInAbstention: 3,
-    falseAlerts: 17, precision: 31 / 48, recall: 20 / 21,
+    falseAlerts: 17, repeatAlerts: 11, totalAlerts: 48, precision: 20 / 37, recall: 20 / 21,
     falseAlertsPer100NegativeCalls: 1.0918432883750804, meanDelayDays: 0.6,
   });
   const sensitive = evaluateStudy(data, { floorScale: 0.5, madMultiplier: 2 });
@@ -148,4 +149,55 @@ test('invalid records and fractional pauses cannot supply detector evidence', ()
   assert.equal(signals[0].status, '기록 부족');
   assert.deepEqual(signals.at(-1).metrics.map(({ field, near, flagged }) => [field, near, flagged]),
     [['lat', true, false]]);
+});
+
+test('date-only records on days with timed calls cannot supply detector evidence', () => {
+  const prior = Array.from({ length: 4 }, (_, i) => ({
+    date: daysBefore(DEMO_DATE, i + 1), score: 78,
+  }));
+  const ambiguous = { date: DEMO_DATE, score: 78 };
+  const midnight = { date: DEMO_DATE, time: '00:00', score: 65 };
+  assert.deepEqual(trendSignals([midnight, ambiguous, ...prior]).slice(-2).map(({ id, status }) =>
+    [id, status]), [[DEMO_DATE, '기록 부족'], [DEMO_DATE + 'T00:00', '기록 부족']]);
+  assert.match(trendDescription([null], prior), /기록이 부족/);
+});
+
+test('sustained decline still shows concern after the rolling baseline adapts', () => {
+  const { generateStudy } = require('../scripts/generate-benchmark.cjs');
+  const { calls, events } = generateStudy().find(({ scenario }) => scenario === 'sustained');
+  const daySix = daysBefore(events[0].start, -6);
+  const signal = trendSignals(calls).find(({ date }) => date === daySix);
+  assert.equal(signal.status, '관심');
+  const score = signal.metrics.find(({ field }) => field === 'score');
+  assert.ok(score.referenceBaseline - score.value >= 6);
+  assert.match(trendDescription(calls.filter(({ date }) => date === daySix), calls),
+    new RegExp('관심.*기준선 ' + score.referenceBaseline + '점'));
+});
+
+test('dense same-day history uses the last seven valid observations per metric', () => {
+  const prior = Array.from({ length: 720 }, (_, minute) => ({
+    date: DEMO_DATE,
+    time: String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'),
+    score: minute >= 713 ? 78 : 60,
+    lat: minute % 2 === 0 ? 1.8 : null,
+  }));
+  const current = { date: DEMO_DATE, time: '12:00', score: 69, lat: 2.5 };
+  const signals = trendSignals([current, ...prior.reverse()]);
+  assert.deepEqual(signals.at(-1).metrics.map(({ field, baseline, flagged }) =>
+    [field, baseline, flagged]), [['score', 78, true], ['lat', 1.8, true]]);
+});
+
+test('benchmark CLI uses explicit study dimensions and compares all detectors', () => {
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, ['scripts/generate-benchmark.cjs', ...args]));
+  const calls = run('--persons', '2', '--days', '40');
+  assert.deepEqual(calls.map(series => series.calls.length), [40, 40]);
+  const results = run('--compare');
+  assert.deepEqual(Object.entries(results).map(([name, result]) =>
+    [name, result.detectedEvents, result.falseAlerts, result.repeatAlerts, result.totalAlerts]), [
+    ['Median/MAD', 20, 17, 11, 48], ['CUSUM', 12, 8, 59, 79], ['EWMA', 21, 8, 27, 56],
+  ]);
+  for (const result of Object.values(results)) {
+    assert.equal(result.eventsInAbstention, 3);
+    assert.ok(result.meanDelayDays >= 0);
+  }
 });
