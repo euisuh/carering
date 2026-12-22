@@ -2,6 +2,8 @@
 
 [![Static and browser checks](https://github.com/euisuh/carering/actions/workflows/check.yml/badge.svg)](https://github.com/euisuh/carering/actions/workflows/check.yml)
 
+**GitHub Pages (requires deployment):** [Live demo](https://euisuh.github.io/carering/demo/app.html) · [Landing](https://euisuh.github.io/carering/website/landing.html) · [Benchmark](https://euisuh.github.io/carering/demo/benchmark.html)
+
 [Interactive demo source](demo/app.html) · [Demo screens](demo/index.html)
 
 > AI가 매일 어르신께 전화하고, 가족에게 건강 리포트를 보내드립니다.
@@ -81,7 +83,7 @@ The [interactive guardian demo](demo/app.html) shows home, analytics, and call h
 
 CareRing compares each call with the median of up to seven recent observations and uses median absolute deviation (MAD) to account for the person's usual variability. The score threshold is `max(6, 3 × MAD)`; response latency, speech rate, and pauses use the same calculation with their own thresholds and directions. On April 4, a score of 69 was eight points below the baseline of 77 and triggered a wellness flag.
 
-The seeded benchmark exports labeled call logs as JSON or CSV and reports precision, recall, false alerts, detection delay, and abstention. Compare threshold settings by scenario in the [interactive benchmark playground](demo/benchmark.html). [Detector rules and benchmark results](docs/trend-detection.md).
+The seeded benchmark exports labeled call logs as JSON or CSV. On seed 7, median/MAD detects 20 of 21 events with **54.1% event precision**, 17 false alerts, and 11 repeat alerts. Compare median/MAD, CUSUM, and EWMA by scenario, with precision and recall on a second seed, in the [interactive benchmark playground](demo/benchmark.html). [Detector rules and benchmark results](docs/trend-detection.md).
 
 ## Run locally
 
@@ -91,14 +93,14 @@ Open [index.html](index.html) in a browser or serve the repository with `python3
 npm ci
 npm test
 npm run links
-npm run benchmark -- --results
+npm run benchmark -- --compare
 npx playwright-core install chromium
 npm run test:browser
 ```
 
 The static site requires no build. The browser check captures desktop home, desktop analytics, and mobile analytics when `CARERING_SCREENSHOTS` is set to an output directory. CI stores these captures as its `demo-screenshots` artifact. [GitHub Actions](https://github.com/euisuh/carering/actions/workflows/check.yml).
 
-The Pages deployment waits for the static and browser checks on each push to `master`. [GitHub Pages setup guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+Enable GitHub Actions as the publishing source in **Settings → Pages**. Once Pages is enabled, deployment runs after the static and browser checks on a push to `master` or a manual run on `master`. Set the repository homepage to `https://euisuh.github.io/carering/` after the first successful deployment. [GitHub Pages setup guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 ---
 

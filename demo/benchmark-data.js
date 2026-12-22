@@ -1,6 +1,6 @@
 const benchmark = (() => {
-  const { daysBefore: shiftDate, trendSignals: detect } = typeof module === 'undefined'
-    ? { daysBefore, trendSignals } : require('./call-data.js');
+  const { daysBefore: shiftDate, trendSignals: detect, TREND_RULES: rules } = typeof module === 'undefined'
+    ? { daysBefore, trendSignals, TREND_RULES } : require('./call-data.js');
 
   function generateBenchmark() {
     return [
@@ -71,8 +71,35 @@ const benchmark = (() => {
     });
   }
 
-  function evaluateStudy(dataset, thresholds) {
-    let trueAlerts = 0;
+  const comparators = {
+    CUSUM: (previous, change) => Math.max(0, previous + change - 0.5),
+    EWMA: (previous, change) => 0.6 * previous + 0.4 * change,
+  };
+
+  function comparisonSignals(calls, detector) {
+    const update = comparators[detector];
+    const limit = detector === 'CUSUM' ? 1.5 : 0.65;
+    let state = {};
+    return detect(calls).map(signal => {
+      if (!signal.metrics.length) {
+        state = {};
+        return signal;
+      }
+      // Track adverse residuals in floor units against the same rolling median.
+      const next = {};
+      const metrics = signal.metrics.map(metric => {
+        const { field, value, baseline } = metric;
+        const { floor, direction } = rules[field];
+        next[field] = update(state[field] ?? 0, direction * (value - baseline) / floor);
+        return { field, flagged: next[field] >= limit };
+      });
+      state = next;
+      return { ...signal, metrics, status: metrics.some(metric => metric.flagged) ? '주의' : '정상' };
+    });
+  }
+
+  function evaluateStudy(dataset, thresholds, detector) {
+    let repeatAlerts = 0;
     let falseAlerts = 0;
     let negativeCalls = 0;
     let falseAlertsOnNegativeCalls = 0;
@@ -81,7 +108,7 @@ const benchmark = (() => {
     let eventsInAbstention = 0;
     const delays = [];
     for (const { calls, events } of dataset) {
-      const signals = detect(calls, thresholds);
+      const signals = detector ? comparisonSignals(calls, detector) : detect(calls, thresholds);
       const flags = signals.filter(signal => signal.status === '주의');
       expectedEvents += events.filter(event => !event.expectAbstain).length;
       for (const event of events.filter(event => event.expectAbstain)) {
@@ -89,31 +116,34 @@ const benchmark = (() => {
         if (signals.some(signal => signal.date === event.start && signal.status === '기록 부족')) eventsInAbstention++;
       }
       negativeCalls += calls.filter(call => !events.some(event => event.start <= call.date && call.date <= event.end)).length;
+      const matched = new Set();
       for (const flag of flags) {
         const activeEvents = events.filter(event => event.start <= flag.date && flag.date <= event.end);
-        if (activeEvents.some(event => !event.expectAbstain && flag.metrics.some(metric => metric.flagged && metric.field === event.field))) {
-          trueAlerts++;
+        const candidates = activeEvents.filter(event => !event.expectAbstain
+          && flag.metrics.some(metric => metric.flagged && metric.field === event.field));
+        const event = candidates.find(candidate => !matched.has(candidate));
+        if (event) {
+          matched.add(event);
+          delays.push((Date.parse(flag.date) - Date.parse(event.start)) / 86_400_000);
+        } else if (candidates.length) {
+          repeatAlerts++;
         } else {
           falseAlerts++;
           if (!activeEvents.length) falseAlertsOnNegativeCalls++;
         }
       }
-      for (const event of events.filter(event => !event.expectAbstain)) {
-        const first = flags.find(flag => event.start <= flag.date && flag.date <= event.end
-          && flag.metrics.some(metric => metric.flagged && metric.field === event.field));
-        if (first) delays.push((Date.parse(first.date) - Date.parse(event.start)) / 86_400_000);
-      }
     }
     return {
       persons: dataset.length, expectedEvents, detectedEvents: delays.length, expectedAbstentions, eventsInAbstention, falseAlerts,
-      precision: trueAlerts + falseAlerts ? trueAlerts / (trueAlerts + falseAlerts) : null,
+      repeatAlerts, totalAlerts: delays.length + falseAlerts + repeatAlerts,
+      precision: delays.length + falseAlerts ? delays.length / (delays.length + falseAlerts) : null,
       recall: expectedEvents ? delays.length / expectedEvents : null,
       falseAlertsPer100NegativeCalls: negativeCalls ? 100 * falseAlertsOnNegativeCalls / negativeCalls : null,
       meanDelayDays: delays.length ? delays.reduce((sum, delay) => sum + delay, 0) / delays.length : null,
     };
   }
 
-  return { generateBenchmark, generateStudy, evaluateStudy };
+  return { generateBenchmark, generateStudy, evaluateStudy, comparisonDetectors: Object.keys(comparators) };
 })();
 
 if (typeof module !== 'undefined') module.exports = benchmark;

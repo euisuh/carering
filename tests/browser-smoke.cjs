@@ -103,12 +103,19 @@ test('demo pages render from file URLs without browser errors', async () => {
 
     await visit('benchmark.html');
     const baseline = await content('#results tr:nth-child(1)');
-    assert.match(baseline, /64.6%95.2%17/);
-    assert.equal(await page.locator('#results tr').count(), 24);
+    assert.match(baseline, /54\.1%95\.2%17/);
+    assert.equal(await page.locator('#results tr').count(), 48);
+    assert.match(await content('#summary'), /Held-out seed 8/);
+    assert.match(await content('#results tr:nth-child(3)'), /CUSUM60\.0%57\.1%85979/);
+    assert.match(await content('#results tr:nth-child(4)'), /EWMA72\.4%100\.0%82756/);
+    const heldOut = page.locator('#results tr:nth-child(2) td:last-child');
+    const previousHeldOut = await heldOut.textContent();
     await page.getByLabel('Floor scale').fill('0.5');
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     assert.equal(await content('#results tr:nth-child(1)'), baseline);
-    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /64.6%95.2%17/);
+    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /54\.1%95\.2%17/);
+
+    assert.notEqual(await heldOut.textContent(), previousHeldOut);
 
     const screenshots = process.env.CARERING_SCREENSHOTS;
     if (screenshots) {

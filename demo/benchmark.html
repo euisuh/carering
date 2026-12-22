@@ -25,7 +25,7 @@
   <nav aria-label="Demo"><a href="index.html">CareRing demos</a></nav>
   <main>
     <h1>Benchmark playground</h1>
-    <p>Compare tuned thresholds with the demo defaults on the same synthetic call histories. Precision measures matching alerts. Recall measures detected events outside planned abstention windows.</p>
+    <p>Compare median/MAD, CUSUM and EWMA on synthetic call histories. The held-out seed shows how the same settings perform on a second set of calls. Precision credits the first matching alert per event and reports repeats separately.</p>
     <form id="controls">
       <label>Seed <input name="seed" type="number" min="0" max="4294967295" value="7" required></label>
       <label>People <input name="persons" type="number" min="1" max="100" value="30" required></label>
@@ -37,9 +37,10 @@
     <p id="summary" role="status"></p>
     <div class="results" tabindex="0" role="region" aria-label="Benchmark results">
       <table>
-        <caption>Default and tuned results</caption>
+        <caption>Results by scenario</caption>
         <thead>
-          <tr><th scope="col">Scenario</th><th scope="col">Thresholds</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">False alerts</th><th scope="col">Abstained events</th></tr>
+          <tr><th scope="col">Scenario</th><th scope="col">Detector</th><th scope="col">Event precision</th><th scope="col">Recall</th><th scope="col">False alerts</th><th scope="col">Repeat alerts</th><th scope="col">Total alerts</th><th scope="col">Mean delay (days)</th>
+            <th scope="col">Abstained events</th><th scope="col">Held-out precision / recall</th></tr>
         </thead>
         <tbody id="results"></tbody>
       </table>
