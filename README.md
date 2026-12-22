@@ -56,6 +56,10 @@ I designed:
 
 ## Product
 
+| Guardian home | Desktop analytics | Mobile analytics |
+|---|---|---|
+| ![Guardian home with the latest call and emotion trend](figures/screens/demo-home.png) | ![Desktop analytics showing four metrics and the weekly insight](figures/screens/demo-analytics.png) | ![Analytics view on a phone-width screen](figures/screens/demo-mobile.png) |
+
 | Feature | Description |
 |---|---|
 | AI 발신 통화 | Scheduled outbound calls in natural Korean conversation |
