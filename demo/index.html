@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>CareRing — 데모</title>
   <style>
+    body { word-break: keep-all; }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
       --bg: #0a0a0a; --surface: #111; --surface2: #161616; --border: #222;
@@ -53,6 +54,15 @@
 
     <div class="section-label">주요 화면</div>
     <div class="screen-grid">
+      <a href="app.html" class="screen-card">
+        <div class="screen-name">통합 앱 데모</div>
+        <div class="screen-desc">홈, 기간별 분석, 통화 기록과 상세 화면을 직접 탐색해 보세요.</div>
+        <div class="screen-tag tag-core">인터랙티브</div>
+      </a>
+      <a href="benchmark.html" class="screen-card">
+        <div class="screen-name">탐지 벤치마크</div>
+        <div class="screen-desc">합성 통화 기록으로 탐지 기준을 비교해 보세요.</div>
+      </a>
       <a href="dashboard.html" class="screen-card">
         <div class="screen-icon">📊</div>
         <div class="screen-name">보호자 대시보드</div>
@@ -80,7 +90,7 @@
       <a href="emergency_alert.html" class="screen-card">
         <div class="screen-icon">🚨</div>
         <div class="screen-name">긴급 알림</div>
-        <div class="screen-desc">응급 키워드 감지 시 전체 화면 알림, 트리거 대화 발췌, 즉시 전화 연결 CTA.</div>
+        <div class="screen-desc">별도 모의 통화의 응급 키워드 감지 알림, 트리거 대화 발췌, 즉시 전화 연결 CTA.</div>
         <div class="screen-tag tag-alert">긴급 상황</div>
       </a>
       <a href="call_settings.html" class="screen-card">

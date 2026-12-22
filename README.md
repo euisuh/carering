@@ -1,5 +1,9 @@
 # CareRing (케어링)
 
+[![Static and browser checks](https://github.com/euisuh/carering/actions/workflows/check.yml/badge.svg)](https://github.com/euisuh/carering/actions/workflows/check.yml)
+
+[Interactive demo source](demo/app.html) · [Demo screens](demo/index.html)
+
 > AI가 매일 어르신께 전화하고, 가족에게 건강 리포트를 보내드립니다.
 
 **Competition entry — 공군창업경진대회 (Air Force Startup Competition), 2026**
@@ -52,6 +56,10 @@ I designed:
 
 ## Product
 
+| Guardian home | Desktop analytics | Mobile analytics |
+|---|---|---|
+| ![Guardian home with the latest call and emotion trend](figures/screens/demo-home.png) | ![Desktop analytics showing four metrics and the weekly insight](figures/screens/demo-analytics.png) | ![Analytics view on a phone-width screen](figures/screens/demo-mobile.png) |
+
 | Feature | Description |
 |---|---|
 | AI 발신 통화 | Scheduled outbound calls in natural Korean conversation |
@@ -67,15 +75,34 @@ I designed:
 | 스탠다드 | ₩19,900/mo | 매일 통화, 그래프 리포트, 이상 징후 알림 |
 | 프리미엄 | ₩34,900/mo | 매일 통화 + 어르신 발신 무제한, 월간 PDF, 5인 공유 |
 
-A working demo of the guardian-facing app is in [`demo/app.html`](demo/app.html) — three tabs (홈 / 분석 / 통화 기록) with live charts rendered from sample data, no external dependencies.
+The [interactive guardian demo](demo/app.html) shows home, analytics, and call history. The dashboards, reports, charts, and call details use the same synthetic records. Weekly averages use Monday through the snapshot date. Changes compare the displayed period’s average with the previous period’s average. The snapshot ends on April 16, 2026. The 30- and 90-day views contain the same observations when no older records are available. The [emergency alert](demo/emergency_alert.html) is a separate fictional scenario.
+
+### How the trend flag works
+
+CareRing compares each call with the median of up to seven recent observations and uses median absolute deviation (MAD) to account for the person's usual variability. The score threshold is `max(6, 3 × MAD)`; response latency, speech rate, and pauses use the same calculation with their own thresholds and directions. On April 4, a score of 69 was eight points below the baseline of 77 and triggered a wellness flag.
+
+The seeded benchmark exports labeled call logs as JSON or CSV and reports precision, recall, false alerts, detection delay, and abstention. Compare threshold settings by scenario in the [interactive benchmark playground](demo/benchmark.html). [Detector rules and benchmark results](docs/trend-detection.md).
+
+## Run locally
+
+Open [index.html](index.html) in a browser or serve the repository with `python3 -m http.server --bind 127.0.0.1`. The [landing page](website/landing.html) is the canonical marketing page.
+
+```sh
+npm ci
+npm test
+npm run links
+npm run benchmark -- --results
+npx playwright-core install chromium
+npm run test:browser
+```
+
+The static site requires no build. The browser check captures desktop home, desktop analytics, and mobile analytics when `CARERING_SCREENSHOTS` is set to an output directory. CI stores these captures as its `demo-screenshots` artifact. [GitHub Actions](https://github.com/euisuh/carering/actions/workflows/check.yml).
+
+The Pages deployment waits for the static and browser checks on each push to `master`. [GitHub Pages setup guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 ---
 
 ## Market & competition
-
-- **TAM** ₩1.2T — domestic digital-care market
-- **SAM** ₩360B — households with an elderly parent living alone, guardian aged 40–60
-- **SOM** ₩12B/yr — 50,000 households within 3 years
 
 The closest existing product is 클로바 케어콜 (Naver/LINE) — but it's B2G only: municipalities choose which elderly residents receive calls, and families get no visibility at all. CareRing is B2C: families sign up directly and are the ones who receive the reports.
 
@@ -106,7 +133,7 @@ The closest existing product is 클로바 케어콜 (Naver/LINE) — but it's B2
 
 ## Status
 
-This was our team's entry to the **공군창업경진대회 (Air Force Startup Competition), 2026** — written and designed during my military service. The repo contains the full application document, supporting figures, and a working front-end demo of the guardian app and marketing site.
+This was our team's entry to the **공군창업경진대회 (Air Force Startup Competition), 2026** — written and designed during my military service. The repo contains the [full competition application (Korean)](application_v1.md), supporting figures, and a working front-end demo of the guardian app and marketing site.
 
 *Positioning line from the application: "내가 매일 전화드릴 수 없을 때, 케어링이 대신합니다." — "When I can't call every day, CareRing calls for me."*
 

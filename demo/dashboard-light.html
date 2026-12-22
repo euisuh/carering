@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <link rel="icon" href="../figures/favicon.svg" type="image/svg+xml">
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>CareRing — 보호자 대시보드 (라이트)</title>
@@ -34,21 +35,10 @@
     .page-header h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.03em; }
     .page-header .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .status-badge { display: inline-flex; align-items: center; gap: 5px; background: var(--green-bg); color: var(--green); font-size: 12px; font-weight: 700; padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(22,163,74,0.2); }
-    .status-dot { width: 7px; height: 7px; background: var(--green); border-radius: 50%; }
     .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 1.25rem; }
     .metric { background: var(--surface); padding: 1.25rem 1.5rem; }
     .metric-label { font-size: 11px; color: var(--muted); margin-bottom: 0.4rem; }
     .metric-value { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.04em; }
-    .metric-delta { font-size: 11px; margin-top: 4px; }
-    .metric-delta.up { color: var(--green); }
-    .metric-delta.neutral { color: var(--muted); }
-    .streak-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem 1.5rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; }
-    .streak-info { display: flex; align-items: center; gap: 1rem; }
-    .streak-num { font-size: 2rem; font-weight: 800; letter-spacing: -0.04em; color: var(--amber); }
-    .streak-label { font-size: 12px; color: var(--muted); }
-    .streak-label strong { display: block; font-size: 13px; color: var(--text); }
-    .last-call { font-size: 12px; color: var(--muted); text-align: right; }
-    .last-call strong { display: block; font-size: 13px; color: var(--text); }
     .charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem 1.5rem; }
     .card-title { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 1rem; }
@@ -60,7 +50,8 @@
     .call-score { font-weight: 700; }
     .call-status { font-size: 11px; padding: 2px 8px; border-radius: 4px; font-weight: 600; }
     .call-status.ok { background: var(--green-bg); color: var(--green); }
-    .call-status.watch { background: var(--amber-bg); color: var(--amber); }
+    .status-badge.watch, .call-status.watch { background: var(--amber-bg); color: var(--amber); }
+    .status-badge.alert, .call-status.alert { background: var(--border); color: var(--red); }
   </style>
 </head>
 <body>
@@ -87,7 +78,7 @@
     <div class="topbar">
       <div class="topbar-title">김순자님 대시보드</div>
       <div class="topbar-right">
-        <span style="font-size:12px; color:var(--muted)">오늘 오전 10:24 마지막 통화</span>
+        <span id="dashboard-latest"></span>
         <div class="avatar">정</div>
       </div>
     </div>
@@ -97,43 +88,25 @@
           <h1>김순자님 <span style="font-weight:400; color:var(--muted); font-size:1rem">· 74세</span></h1>
           <div class="sub">서울 강북구 · 유선전화 02-XXX-XXXX</div>
         </div>
-        <div class="status-badge"><span class="status-dot"></span>정상 범위</div>
+        <div class="status-badge" id="dashboard-status"></div>
       </div>
 
       <div class="metrics">
         <div class="metric">
           <div class="metric-label">평균 응답 지연</div>
-          <div class="metric-value">1.8<span style="font-size:1rem; font-weight:400; color:var(--muted)">s</span></div>
-          <div class="metric-delta up">▼ 0.2s vs 지난 주</div>
+          <div class="metric-value" id="dashboard-lat"></div>
         </div>
         <div class="metric">
           <div class="metric-label">평균 발화 속도</div>
-          <div class="metric-value">112<span style="font-size:1rem; font-weight:400; color:var(--muted)"> WPM</span></div>
-          <div class="metric-delta neutral">— 지난 주와 동일</div>
+          <div class="metric-value" id="dashboard-wpm"></div>
         </div>
         <div class="metric">
           <div class="metric-label">감정 점수</div>
-          <div class="metric-value">78<span style="font-size:1rem; font-weight:400; color:var(--muted)">/100</span></div>
-          <div class="metric-delta up">▲ 3pt vs 지난 주</div>
+          <div class="metric-value" id="dashboard-score"></div>
         </div>
         <div class="metric">
-          <div class="metric-label">이번 달 통화 완료</div>
-          <div class="metric-value">28<span style="font-size:1rem; font-weight:400; color:var(--muted)">/30</span></div>
-          <div class="metric-delta up">93.3% 완료율</div>
-        </div>
-      </div>
-
-      <div class="streak-bar">
-        <div class="streak-info">
-          <div class="streak-num">22</div>
-          <div class="streak-label">
-            <strong>일 연속 통화 달성</strong>
-            4월 16일 기준
-          </div>
-        </div>
-        <div class="last-call">
-          <strong>오늘 오전 10:24 · 8분 42초</strong>
-          최근 통화 — 정상 완료
+          <div class="metric-label">최근 30일 통화 기록</div>
+          <div class="metric-value" id="dashboard-count"></div>
         </div>
       </div>
 
@@ -141,60 +114,14 @@
         <div class="card">
           <div class="card-title">감정 점수 — 최근 14일</div>
           <div style="height:80px; position:relative;">
-            <svg viewBox="0 0 400 80" preserveAspectRatio="none" style="width:100%;height:100%;">
-              <defs>
-                <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#2563eb" stop-opacity="0.2"/>
-                  <stop offset="100%" stop-color="#2563eb" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <line x1="0" y1="20" x2="400" y2="20" stroke="#e8e8ec" stroke-width="1"/>
-              <line x1="0" y1="40" x2="400" y2="40" stroke="#e8e8ec" stroke-width="1"/>
-              <line x1="0" y1="60" x2="400" y2="60" stroke="#e8e8ec" stroke-width="1"/>
-              <path d="M0,58 L29,54 L58,50 L87,52 L116,46 L145,44 L174,48 L203,44 L232,42 L261,40 L290,36 L319,34 L348,30 L377,26 L400,24 L400,80 L0,80 Z" fill="url(#grad)"/>
-              <path d="M0,58 L29,54 L58,50 L87,52 L116,46 L145,44 L174,48 L203,44 L232,42 L261,40 L290,36 L319,34 L348,30 L377,26 L400,24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linejoin="round"/>
-              <circle cx="400" cy="24" r="4" fill="#2563eb"/>
-            </svg>
+            <svg id="dashboard-chart" height="80" style="width:100%;height:100%"></svg>
           </div>
-          <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--muted); margin-top:6px;">
-            <span>4월 3일</span><span>4월 16일</span>
-          </div>
+          <div id="dashboard-labels" style="font-size:10px;color:var(--muted)"></div>
         </div>
 
         <div class="card">
           <div class="card-title">최근 통화 내역</div>
-          <div class="calls-list">
-            <div class="call-row">
-              <span class="call-date">오늘 오전 10:24</span>
-              <span class="call-dur">8m 42s</span>
-              <span class="call-score" style="color:#16a34a">78</span>
-              <span class="call-status ok">정상</span>
-            </div>
-            <div class="call-row">
-              <span class="call-date">어제 오전 10:31</span>
-              <span class="call-dur">7m 15s</span>
-              <span class="call-score" style="color:#16a34a">76</span>
-              <span class="call-status ok">정상</span>
-            </div>
-            <div class="call-row">
-              <span class="call-date">4월 14일 오전 10:18</span>
-              <span class="call-dur">9m 03s</span>
-              <span class="call-score" style="color:#d97706">71</span>
-              <span class="call-status watch">관심</span>
-            </div>
-            <div class="call-row">
-              <span class="call-date">4월 13일 오전 10:24</span>
-              <span class="call-dur">8m 42s</span>
-              <span class="call-score" style="color:#16a34a">81</span>
-              <span class="call-status ok">정상</span>
-            </div>
-            <div class="call-row">
-              <span class="call-date">4월 12일 오전 10:08</span>
-              <span class="call-dur">6m 55s</span>
-              <span class="call-score" style="color:#16a34a">74</span>
-              <span class="call-status ok">정상</span>
-            </div>
-          </div>
+          <div class="calls-list" id="dashboard-recent"></div>
         </div>
       </div>
 
@@ -207,5 +134,8 @@
     </div>
   </div>
 </div>
+<script src="call-data.js"></script>
+<script src="charts.js"></script>
+<script src="dashboard.js"></script>
 </body>
 </html>
