@@ -7,7 +7,7 @@ document.getElementById('dashboard-latest').textContent = latestCall
 const badgeTones = { 정상: 'ok', 관심: 'watch', 주의: 'alert' };
 const dashboardStatus = document.getElementById('dashboard-status');
 dashboardStatus.textContent = latestCall?.status ?? '기록 없음';
-if (latestCall) dashboardStatus.classList.add(badgeTones[latestCall.status]);
+if (badgeTones[latestCall?.status]) dashboardStatus.classList.add(badgeTones[latestCall.status]);
 document.getElementById('dashboard-count').textContent = monthCalls.length + '건';
 for (const { field, unit } of [METRICS.latency, METRICS.speech, METRICS.emotional]) {
   const { average } = summarize(weekCalls.map(call => call[field]));
@@ -21,7 +21,7 @@ const recentCalls = document.getElementById('dashboard-recent');
 for (const call of dashboardCalls.slice(-5).reverse()) {
   const row = document.createElement('div');
   row.className = 'call-row';
-  const tone = badgeTones[call.status];
+  const tone = badgeTones[call.status] ?? '';
   for (const [className, value] of [['call-date', call.date + ' ' + call.time],
     ['call-dur', call.dur], ['call-score', call.score], ['call-status ' + tone, call.status]]) {
     const span = document.createElement('span');

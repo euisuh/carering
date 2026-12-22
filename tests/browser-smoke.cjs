@@ -36,7 +36,8 @@ test('demo pages render from file URLs without browser errors', async () => {
     assert.equal(await page.locator('#call-metrics').isHidden(), true);
 
     await visit('weekly_report.html');
-    assert.equal(await content('#report-title'), '2026-04-10 ~ 2026-04-16');
+    assert.equal(await content('#report-title'), '2026-04-13 ~ 2026-04-16');
+    assert.match(await content('#report-charts'), /평균 76.5점/);
     assert.match(await content('#report-summary'), /81점 \(2026-04-13\).*04-14 관심/);
     await visit('trend_overview.html');
     assert.match(await content('#report-summary'), /04-04 주의/);
@@ -74,6 +75,41 @@ test('demo pages render from file URLs without browser errors', async () => {
       assert.match(await content('#home-chart-labels'), /표시할 통화 기록이 없습니다/);
       assert.equal(await content('#latest-score'), records.length ? '80/100' : '—');
     }
+    for (const file of ['call_detail.html', 'dashboard.html', 'dashboard.js']) {
+      await writeFile(join(dir, file), await readFile(resolve('demo', file), 'utf8'));
+    }
+    const sameDay = ['09:00', '18:00'].map((time, index) => ({
+      date: '2026-04-16', time, score: 80 - index * 10, dur: '8m', lat: 2, wpm: 110, pau: 5, note: '',
+    }));
+    await writeFile(fixture, source.replace(/const CALL_HISTORY = \[[\s\S]*?\];/,
+      'const CALL_HISTORY = ' + JSON.stringify(sameDay) + ';'));
+    await page.goto(pathToFileURL(join(dir, 'app.html')).href);
+    await page.locator('#nav-history').click();
+    await page.locator('#history-status').selectOption('기록 부족');
+    assert.equal(await page.locator('#history-body .badge-blue').count(), 2);
+    for (const { time, score } of sameDay) {
+      await page.locator('#history-body tr').filter({ hasText: time }).getByRole('link').click();
+      assert.match(page.url(), /\?id=/);
+      assert.match(await content('#call-title'), new RegExp(time));
+      assert.match(await content('#call-summary'), /기록 부족/);
+      assert.ok((await content('#call-metrics')).includes(score + '/100'));
+      await page.goBack();
+      await page.locator('#nav-history').click();
+    }
+    await page.goto(pathToFileURL(join(dir, 'dashboard.html')).href);
+    assert.match(await content('#dashboard-latest'), /18:00/);
+    assert.equal(await content('#dashboard-status'), '기록 부족');
+    assert.equal(await page.locator('.undefined').count(), 0);
+
+    await visit('benchmark.html');
+    const baseline = await content('#results tr:nth-child(1)');
+    assert.match(baseline, /64.6%95.2%17/);
+    assert.equal(await page.locator('#results tr').count(), 24);
+    await page.getByLabel('Floor scale').fill('0.5');
+    await page.getByRole('button', { name: 'Run benchmark' }).click();
+    assert.equal(await content('#results tr:nth-child(1)'), baseline);
+    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /64.6%95.2%17/);
+
     const screenshots = process.env.CARERING_SCREENSHOTS;
     if (screenshots) {
       await mkdir(screenshots, { recursive: true });

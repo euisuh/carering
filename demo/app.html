@@ -5,6 +5,11 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>CareRing</title>
+  <meta name="description" content="합성 통화 기록으로 케어링의 보호자 대시보드, 주간 리포트, 감정 추세를 살펴보세요.">
+  <meta property="og:title" content="CareRing | 보호자 앱 데모">
+  <meta property="og:description" content="합성 통화 기록으로 케어링의 보호자 대시보드, 주간 리포트, 감정 추세를 살펴보세요.">
+  <meta property="og:image" content="https://euisuh.github.io/carering/figures/service_flow.png">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -622,6 +627,7 @@
       <select id="history-status" aria-label="상태 필터" class="filter-select">
         <option value="">전체 상태</option>
         <option>정상</option>
+        <option>기록 부족</option>
         <option>관심</option>
         <option>주의</option>
       </select>
@@ -738,17 +744,17 @@ function appendCall(tbody, call, full = false) {
   values.forEach(value => { row.insertCell().textContent = value; });
   const colors = { 정상: 'green', 관심: 'amber', 주의: 'red' };
   const score = document.createElement('span');
-  score.className = 'score-pill score-' + colors[call.status];
+  score.className = 'score-pill score-' + (colors[call.status] ?? 'blue');
   score.textContent = call.score;
   row.cells[3].replaceChildren(score);
   const badge = document.createElement('span');
-  badge.className = 'badge badge-' + colors[call.status];
+  badge.className = 'badge badge-' + (colors[call.status] ?? 'blue');
   badge.textContent = call.status;
   row.insertCell().append(badge);
   if (!full) return;
   row.insertCell().textContent = call.note;
   const link = document.createElement('a');
-  link.href = 'call_detail.html?d=' + encodeURIComponent(call.date);
+  link.href = 'call_detail.html?id=' + encodeURIComponent(call.id);
   link.textContent = '상세 보기 →';
   row.insertCell().append(link);
 }
@@ -770,7 +776,7 @@ function renderHistory() {
   const visible = calls.filter(call => (!status || call.status === status)
     && (call.date + ' ' + call.note).toLowerCase().includes(query));
   visible.sort((a, b) => (descending ? -1 : 1) * (sortField === 'date'
-    ? a.date.localeCompare(b.date) : a.score - b.score));
+    ? a.id.localeCompare(b.id) : a.score - b.score));
   tbody.replaceChildren();
   if (!visible.length) {
     const cell = tbody.insertRow().insertCell();

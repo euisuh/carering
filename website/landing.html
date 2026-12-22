@@ -5,6 +5,11 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>CareRing — AI 안부 전화 플랫폼</title>
+  <meta name="description" content="어르신 안부 전화와 가족 건강 리포트를 위한 케어링 서비스 콘셉트를 살펴보세요.">
+  <meta property="og:title" content="CareRing | AI 안부 전화 플랫폼">
+  <meta property="og:description" content="어르신 안부 전화와 가족 건강 리포트를 위한 케어링 서비스 콘셉트를 살펴보세요.">
+  <meta property="og:image" content="https://euisuh.github.io/carering/figures/service_flow.png">
+  <meta name="twitter:card" content="summary_large_image">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -276,7 +281,7 @@
 <body>
 
 <!-- NAV -->
-<nav>
+<nav aria-label="주 메뉴">
   <div class="nav-inner">
     <div class="nav-logo">Care<em>Ring</em></div>
     <div class="nav-links">
@@ -341,7 +346,7 @@
         </div>
         <div class="mini-chart-area">
           <div class="mini-chart-label">감정 점수 추이 — 최근 14일</div>
-          <svg id="hero-chart" width="100%" height="56"></svg>
+          <svg id="hero-chart" role="img" aria-label="예시 감정 점수 추세" width="100%" height="56"></svg>
         </div>
       </div>
     </div>

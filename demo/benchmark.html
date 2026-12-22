@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="../figures/favicon.svg" type="image/svg+xml">
+  <title>CareRing benchmark playground</title>
+  <style>
+    body { margin: 2rem auto; padding: 0 1rem; max-width: 58rem; font: 1rem/1.5 system-ui, sans-serif; color: #172554; background: #fff; }
+    a { color: #1d4ed8; }
+    form { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; padding: 1rem; background: #eff6ff; }
+    label { display: grid; gap: .25rem; }
+    input, button { font: inherit; padding: .4rem; }
+    input { width: 7em; }
+    button { background: #1d4ed8; color: white; border: 1px solid #1d4ed8; padding-inline: 1rem; }
+    .results { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    caption, th, td { padding: .5rem; text-align: left; }
+    caption { font-weight: bold; }
+    th, td { border-bottom: 1px solid #ced9ea; }
+    th { background: #eff6ff; }
+  </style>
+</head>
+<body>
+  <nav aria-label="Demo"><a href="index.html">CareRing demos</a></nav>
+  <main>
+    <h1>Benchmark playground</h1>
+    <p>Compare tuned thresholds with the demo defaults on the same synthetic call histories. Precision measures matching alerts. Recall measures detected events outside planned abstention windows.</p>
+    <form id="controls">
+      <label>Seed <input name="seed" type="number" min="0" max="4294967295" value="7" required></label>
+      <label>People <input name="persons" type="number" min="1" max="100" value="30" required></label>
+      <label>Days <input name="days" type="number" min="40" max="365" value="60" required></label>
+      <label>Floor scale <input name="floorScale" type="number" min="0.25" max="3" step="0.25" value="1" required></label>
+      <label>MAD multiplier <input name="madMultiplier" type="number" min="0" max="6" step="0.5" value="3" required></label>
+      <button type="submit">Run benchmark</button>
+    </form>
+    <p id="summary" role="status"></p>
+    <div class="results" tabindex="0" role="region" aria-label="Benchmark results">
+      <table>
+        <caption>Default and tuned results</caption>
+        <thead>
+          <tr><th scope="col">Scenario</th><th scope="col">Thresholds</th><th scope="col">Precision</th><th scope="col">Recall</th><th scope="col">False alerts</th><th scope="col">Abstained events</th></tr>
+        </thead>
+        <tbody id="results"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="call-data.js"></script>
+  <script src="benchmark-data.js"></script>
+  <script src="benchmark.js"></script>
+</body>
+</html>

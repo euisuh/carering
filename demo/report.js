@@ -1,10 +1,9 @@
 const chartGrid = document.getElementById('report-charts');
 const weekly = chartGrid.classList.contains('charts-grid');
-const length = weekly ? 7 : 30;
-const start = daysBefore(DEMO_DATE, length - 1);
-const reportCalls = callsBetween(CALL_HISTORY, start, DEMO_DATE);
-const previousCalls = callsBetween(CALL_HISTORY, daysBefore(start, length), daysBefore(start, 1));
-document.getElementById('report-title').textContent = start + ' ~ ' + DEMO_DATE;
+const period = weekly ? 'week' : 'month';
+const reportCalls = periodCalls(period);
+const previousCalls = previousPeriodCalls(period);
+document.getElementById('report-title').textContent = periodStart(period) + ' ~ ' + DEMO_DATE;
 document.getElementById('report-count').textContent = '통화 기록 ' + reportCalls.length + '건';
 
 for (const [key, metric] of Object.entries(METRICS)) {

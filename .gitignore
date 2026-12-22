@@ -5,3 +5,5 @@ AGENTS.md
 HANDOFF*.md
 .claude/
 docs/internal/
+
+node_modules/

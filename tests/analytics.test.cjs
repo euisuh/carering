@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs');
 const { Script } = require('node:vm');
 const { test } = require('node:test');
 const { CALL_HISTORY, DEMO_DATE, METRICS, daysBefore, callsBetween,
-  periodCalls, summarize, trendDips, findCall } = require('../demo/call-data.js');
+  periodCalls, summarize, trendDips, trendSignals, trendDescription, findCall } = require('../demo/call-data.js');
 const { generateBenchmark } = require('../scripts/generate-benchmark.cjs');
 
 test('week plots Monday through snapshot day with the recorded values', () => {
@@ -33,6 +33,7 @@ test('detail resolves distinct records and rejects missing and unknown dates', (
   assert.equal(findCall('2026-04-17'), undefined);
   assert.equal(findCall(null), undefined);
   assert.equal(new Set(CALL_HISTORY.map(call => call.date)).size, CALL_HISTORY.length);
+  assert.equal(findCall('2026-04-04T10:17'), findCall('2026-04-04'));
 });
 
 test('rolling baseline flags the April dip without using future observations', () => {
@@ -95,10 +96,56 @@ test('seeded study reproduces labeled gaps, drift and voice-only events', () => 
   assert.notDeepEqual(data, generateStudy(8, 30, 60));
   const gap = data.find(series => series.scenario === 'gap');
   assert.deepEqual(trendDips(gap.calls), []);
+  assert.equal(gap.events[0].expectAbstain, true);
+  const gapStart = trendSignals(gap.calls).findIndex(signal => signal.date === gap.events[0].start);
+  assert.deepEqual(trendSignals(gap.calls).slice(gapStart, gapStart + 6).map(signal => signal.status),
+    ['기록 부족', '기록 부족', '기록 부족', '기록 부족', '기록 부족', '정상']);
   const voice = data.find(series => series.scenario === 'latency');
   assert.equal(trendDips(voice.calls, { includeMetrics: true })[0].metrics[0].field, 'lat');
   const results = evaluateStudy(data);
   assert.equal(results.expectedEvents, 21);
   assert.ok(results.detectedEvents > 0 && results.meanDelayDays >= 0);
   assert.ok(results.precision > 0 && results.precision <= 1);
+});
+
+test('default benchmark output matches the published study', () => {
+  const { generateStudy, evaluateStudy } = require('../scripts/generate-benchmark.cjs');
+  const data = generateStudy();
+  const defaults = evaluateStudy(data);
+  assert.deepEqual(defaults, {
+    persons: 30, expectedEvents: 21, detectedEvents: 20, expectedAbstentions: 3, eventsInAbstention: 3,
+    falseAlerts: 17, precision: 31 / 48, recall: 20 / 21,
+    falseAlertsPer100NegativeCalls: 1.0918432883750804, meanDelayDays: 0.6,
+  });
+  const sensitive = evaluateStudy(data, { floorScale: 0.5, madMultiplier: 2 });
+  assert.ok(sensitive.falseAlerts > defaults.falseAlerts);
+  assert.equal(sensitive.eventsInAbstention, defaults.eventsInAbstention);
+});
+
+test('same-day calls are distinct and explanations use the supplied history', () => {
+  const baseline = Array.from({ length: 5 }, (_, i) => ({
+    date: daysBefore(DEMO_DATE, i + 1), time: '10:00', score: 78,
+  }));
+  const morning = { date: DEMO_DATE, time: '09:00', score: 78 };
+  const evening = { date: DEMO_DATE, time: '18:00', score: 69 };
+  const history = [evening, ...baseline, morning];
+  const signals = trendSignals(history);
+  assert.deepEqual(signals.slice(-2).map(({ id, status }) => [id, status]), [
+    [DEMO_DATE + 'T09:00', '정상'], [DEMO_DATE + 'T18:00', '주의'],
+  ]);
+  assert.match(trendDescription([evening], history), /04-16 18:00 주의.*69점/);
+  assert.doesNotMatch(trendDescription([morning], history), /주의/);
+  assert.match(trendDescription([evening], [evening]), /기록이 부족/);
+});
+
+test('invalid records and fractional pauses cannot supply detector evidence', () => {
+  const baseline = [1, 1, 1.7, 2.4, 2.4].map((lat, index) => ({
+    date: daysBefore(DEMO_DATE, index + 1), lat, pau: 5,
+  }));
+  const signals = trendSignals([...baseline, null, { date: '2026-02-30', lat: 1 },
+    { date: DEMO_DATE, lat: 3.1, pau: 8.5 }]);
+  assert.equal(signals.length, 6);
+  assert.equal(signals[0].status, '기록 부족');
+  assert.deepEqual(signals.at(-1).metrics.map(({ field, near, flagged }) => [field, near, flagged]),
+    [['lat', true, false]]);
 });

@@ -185,8 +185,8 @@
 </div>
 <script src="call-data.js"></script>
 <script>
-const date = new URLSearchParams(location.search).get('d');
-const call = findCall(date ?? '2026-04-13');
+const params = new URLSearchParams(location.search);
+const call = findCall(params.get('id') ?? params.get('d') ?? '2026-04-13T10:24');
 const summary = document.getElementById('call-summary');
 if (call) {
   document.getElementById('call-title').textContent = '김순자님 · ' + call.date + ' ' + call.time;
@@ -200,7 +200,7 @@ if (call) {
   const note = document.getElementById('call-note');
   note.textContent = call.note ? '메모: ' + call.note : '메모 없음';
   note.hidden = false;
-  document.getElementById('call-excerpt').hidden = call.date !== '2026-04-13';
+  document.getElementById('call-excerpt').hidden = call.id !== '2026-04-13T10:24';
 } else {
   summary.textContent = '선택한 통화 기록을 찾을 수 없습니다.';
 }

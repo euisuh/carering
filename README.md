@@ -1,5 +1,7 @@
 # CareRing (케어링)
 
+[![Static and browser checks](https://github.com/euisuh/carering/actions/workflows/check.yml/badge.svg)](https://github.com/euisuh/carering/actions/workflows/check.yml)
+
 [Interactive demo source](demo/app.html) · [Demo screens](demo/index.html)
 
 > AI가 매일 어르신께 전화하고, 가족에게 건강 리포트를 보내드립니다.
@@ -54,8 +56,6 @@ I designed:
 
 ## Product
 
-The browser check captures desktop home, desktop analytics, and mobile analytics. Download the `demo-screenshots` artifact from a completed browser check. [GitHub Actions](https://github.com/euisuh/carering/actions/workflows/check.yml).
-
 | Feature | Description |
 |---|---|
 | AI 발신 통화 | Scheduled outbound calls in natural Korean conversation |
@@ -71,32 +71,30 @@ The browser check captures desktop home, desktop analytics, and mobile analytics
 | 스탠다드 | ₩19,900/mo | 매일 통화, 그래프 리포트, 이상 징후 알림 |
 | 프리미엄 | ₩34,900/mo | 매일 통화 + 어르신 발신 무제한, 월간 PDF, 5인 공유 |
 
-The [interactive guardian demo](demo/app.html) shows home, analytics, and call history. The dashboards, reports, charts, and call details use the same synthetic records. Changes compare the displayed period’s average with the previous period’s average. The snapshot ends on April 16, 2026. The 30- and 90-day views contain the same observations when no older records are available. The [emergency alert](demo/emergency_alert.html) is a separate fictional scenario.
+The [interactive guardian demo](demo/app.html) shows home, analytics, and call history. The dashboards, reports, charts, and call details use the same synthetic records. Weekly averages use Monday through the snapshot date. Changes compare the displayed period’s average with the previous period’s average. The snapshot ends on April 16, 2026. The 30- and 90-day views contain the same observations when no older records are available. The [emergency alert](demo/emergency_alert.html) is a separate fictional scenario.
 
 ### How the trend flag works
 
 CareRing compares each call with the median of up to seven recent observations and uses median absolute deviation (MAD) to account for the person's usual variability. The score threshold is `max(6, 3 × MAD)`; response latency, speech rate, and pauses use the same calculation with their own thresholds and directions. On April 4, a score of 69 was eight points below the baseline of 77 and triggered a wellness flag.
 
-The seeded benchmark exports labeled call logs as JSON or CSV and reports precision, recall, false alerts, and detection delay. [Detector rules and benchmark results](docs/trend-detection.md).
+The seeded benchmark exports labeled call logs as JSON or CSV and reports precision, recall, false alerts, detection delay, and abstention. Compare threshold settings by scenario in the [interactive benchmark playground](demo/benchmark.html). [Detector rules and benchmark results](docs/trend-detection.md).
 
 ## Run locally
 
 Open [index.html](index.html) in a browser or serve the repository with `python3 -m http.server --bind 127.0.0.1`. The [landing page](website/landing.html) is the canonical marketing page.
 
 ```sh
-node --test tests/analytics.test.cjs
-python3 tests/check-links.py
+npm ci
+npm test
+npm run links
+npm run benchmark -- --results
+npx playwright-core install chromium
+npm run test:browser
 ```
 
-The site requires no build. Run the browser check with Chromium and Playwright Core installed locally.
+The static site requires no build. The browser check captures desktop home, desktop analytics, and mobile analytics when `CARERING_SCREENSHOTS` is set to an output directory. CI stores these captures as its `demo-screenshots` artifact. [GitHub Actions](https://github.com/euisuh/carering/actions/workflows/check.yml).
 
-```sh
-npm install --prefix /tmp/carering-browser --no-save playwright-core@1.62.1
-/tmp/carering-browser/node_modules/.bin/playwright-core install chromium
-NODE_PATH=/tmp/carering-browser/node_modules node --test tests/browser-smoke.cjs
-```
-
-The Pages workflow publishes public site assets from `master` once the repository's Pages source is set to GitHub Actions. [GitHub Pages setup guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+The Pages deployment waits for the static and browser checks on each push to `master`. [GitHub Pages setup guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
 
 ---
 

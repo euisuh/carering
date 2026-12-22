@@ -1,0 +1,13 @@
+{
+  "name": "carering",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/analytics.test.cjs",
+    "test:browser": "node --test tests/browser-smoke.cjs",
+    "benchmark": "node scripts/generate-benchmark.cjs",
+    "links": "python3 tests/check-links.py"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.1"
+  }
+}
