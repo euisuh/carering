@@ -118,6 +118,9 @@ test('demo pages render from file URLs without browser errors', async () => {
       await page.locator('#nav-analytics').click();
       await page.screenshot({ path: join(screenshots, 'demo-analytics.png'), animations: 'disabled' });
       await page.setViewportSize({ width: 390, height: 844 });
+      assert.match(await page.locator('#chart-emotional-labels').textContent(), /04-16/);
+      const lastLabel = page.locator('#chart-emotional-labels span').last();
+      assert.equal(await lastLabel.evaluate(label => getComputedStyle(label).whiteSpace), 'nowrap');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
       await page.screenshot({ path: join(screenshots, 'demo-mobile.png'), animations: 'disabled' });
     }
