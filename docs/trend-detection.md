@@ -39,38 +39,52 @@ Open the [benchmark playground](../demo/benchmark.html) to compare the default a
 ```sh
 node scripts/generate-benchmark.cjs --results
 node scripts/generate-benchmark.cjs --compare
+node scripts/generate-benchmark.cjs --compare --seeds 20
+node scripts/generate-benchmark.cjs --sweep-policy --seeds 20
 node scripts/generate-benchmark.cjs --dataset --persons 50 --days 180 --seed 7 > calls.json
 node scripts/generate-benchmark.cjs --persons 50 --days 180 --seed 7 --format csv > calls.csv
 node --test tests/analytics.test.cjs
 ```
 
-The generator cycles through stable, isolated-dip, two-dip, noisy, gradual decline, sustained decline, weekday variation, long gap, and three voice-only scenarios. The seed controls each person’s baselines, event onset, duration, magnitude and gap length. Daily noise varies across all four metrics. Some score dips also raise latency, and the second dip in each two-dip scenario is roughly 80% of the score floor and carries `expect: 'watch'` (CSV `expect`). The noisy scenario widens the noise ranges.
+The generator cycles through stable, isolated-dip, two-dip, noisy, gradual decline, sustained decline, weekday variation, long gap, and three voice-only scenarios. The seed controls each person’s baselines, event onset, duration, magnitude and gap length. Daily noise varies across all four metrics. Some score dips also raise latency, and the second dip in each two-dip scenario is roughly 80% of the score floor and carries `expect: 'watch'` (CSV `expect`). The noisy scenario widens the noise ranges. Each person has a seeded morning, afternoon or evening call window with daily variation in the local call time (CSV `time`). The Family policy requires at least one metric.
 
 The playground download and CLI `--dataset` flag export schema version 2 as JSON. The top-level object contains `schemaVersion`, `seed`, `persons`, `days` (calendar days per person), `series`, and `config` with the tuned thresholds, comparator parameters, Family policy settings and second-seed toggle. Replay the table with `studyResults(series, config.thresholds, config.policy)`. For the second seed, generate the series for seed + 1 with the same dimensions and apply the same config. Each entry in `series` has an `id`, a `scenario`, `calls`, and `events` with inclusive ISO `start` and `end` dates and an affected `field`. The existing `--study` flag exports the series array directly. The CSV flattens the records and places that field in `event_field` on labeled dates. A severe score after the long gap is labeled `expectAbstain: true` (CSV `expect_abstain`). It falls within the first five calls with insufficient history after the gap. The no-argument command keeps the original two exact-match fixtures.
 
-Default results for seed 7, 30 people, and 60 calendar days per person
+Comparison across seeds 0–19, with 30 people and 60 calendar days per seed. Each cell reports the mean ± sample standard deviation [95% bootstrap confidence interval].
+
+| Detector | Event precision | Event recall |
+|---|---:|---:|
+| Median/MAD | 40.4% ± 5.8% [38.0%, 42.8%] | 85.0% ± 8.1% [81.4%, 88.3%] |
+| CUSUM | 65.8% ± 10.1% [61.5%, 70.1%] | 42.2% ± 9.3% [38.6%, 46.7%] |
+| EWMA | 64.1% ± 9.1% [60.3%, 68.0%] | 59.7% ± 9.0% [56.1%, 63.9%] |
+
+Each seed contributes one equally weighted result per metric. The percentile interval uses 2,000 reproducible resamples of those seed results and describes uncertainty in the mean for this synthetic generator. Undefined ratios are omitted per metric, and the CLI reports the number of defined samples. With fewer than two defined samples, the spread and interval are unavailable. Use `--seeds` for a range of 2–100 consecutive seeds and `--seed` to set its starting point. The range wraps at the unsigned 32-bit boundary.
+
+### Seed 7 replay
+
+The playground opens on seed 7. Its 30 people over 60 calendar days give these replay counts and rates.
 
 | Measure | Rolling median/MAD | CUSUM | EWMA |
 |---|---:|---:|---:|
-| Event precision | 37.8% | 57.1% | 57.9% |
+| Event precision | 37.8% | 66.7% | 64.7% |
 | Event recall | 77.8% (14 of 18) | 44.4% (8 of 18) | 61.1% (11 of 18) |
-| Watch recall | 66.7% (2 of 3) | 0.0% (0 of 3) | 0.0% (0 of 3) |
+| Watch recall | 66.7% (2 of 3) | — | — |
 | Events in abstention | 3 of 3 | 3 of 3 | 3 of 3 |
-| False alerts | 23 | 6 | 8 |
-| Repeat alerts | 2 | 42 | 22 |
-| Total alerts | 39 | 56 | 41 |
-| Alerts per detected event | 2.79 | 7.00 | 3.73 |
-| False alerts per 100 unlabeled calls | 1.41 | 0.37 | 0.49 |
+| False alerts | 23 | 4 | 6 |
+| Repeat alerts | 2 | 6 | 9 |
+| Total alerts | 39 | 18 | 26 |
+| Alerts per detected event | 2.79 | 2.25 | 2.36 |
+| False alerts per 100 unlabeled calls | 1.41 | 0.25 | 0.37 |
 | Mean delay among detected events | 1.36 days | 2.25 days | 1.82 days |
 
 An alert matches when its date and a flagged field overlap a labeled alert event. The first match credits one event and contributes its delay. Precision divides credited events by credited events plus false alerts. Alert recall uses only the alert events. Watch recall credits a matching field at `관심` or `주의`. Alerts matching only watch fields count toward alert burden and are outside event precision. Repeat matches also count toward alert burden. The three post-gap events have a separate abstention check that expects an insufficient-records badge.
 
-On this seed, the Family policy's seven-day cooldown sends 33 alerts and detects the same 14 alert events as the three-day default, which sends 39 alerts.
+CUSUM and EWMA use adverse changes from the same rolling median in units of each metric's floor. Per metric, CUSUM adds the change minus 0.5, clips at zero, and flags at 1.5. Its implementation accumulates fixed-point values in metric units for exact threshold crossings on the synthetic data. EWMA weights the current change at 0.4 and the previous EWMA at 0.6, and flags at 0.65. Both start at zero, reset the flagged metric to zero after an alert, and keep each metric’s state across missing values for up to 14 days after its last update. Median/MAD uses its three-day cooldown. Repeat counts reflect these detector-specific alert policies. The comparison marks watch recall as unavailable for CUSUM and EWMA because their configuration has no watch threshold. Alerts per detected event includes repeats, false alerts, and alerts on watch events in its numerator.
 
-CUSUM and EWMA use adverse changes from the same rolling median in units of each metric's floor. Per metric, CUSUM adds the change minus 0.5, clips at zero, and flags at 1.5. Its implementation accumulates fixed-point values in metric units for exact threshold crossings on the synthetic data. EWMA weights the current change at 0.4 and the previous EWMA at 0.6, and flags at 0.65. Both start from zero and keep each metric’s state across missing values for up to 14 days after its last update. The comparator thresholds illustrate trade-offs on the synthetic histories. They have no clinical or population-level interpretation.
+### Sweep alert cooldowns
 
-On this seed, median/MAD detects more events, detects them sooner on average, and issues fewer repeat alerts. EWMA issues fewer false alerts. Alerts per detected event includes repeats, false alerts, and alerts on watch events in its numerator.
+The policy sweep evaluates median/MAD with cooldowns of 0, 3, 7 and 14 days on the same series for each seed. It uses the default thresholds and all four metrics. It reports alerts, misses and delay among detected events, with the same seed-level statistics as the comparison. `efficientCooldowns` lists policies for which no tested policy improves mean alerts or misses without worsening the other. Delay is available separately because it describes only detected events. On seeds 0–19, the 14-day cooldown averages 31.2 alerts versus 42.2 for the three-day cooldown, with 2.7 missed events and 0.65 days of delay among detections for both. These results describe synthetic histories.
 
 ### Compare your own detector
 
-In Node, pass your detector as the third argument to `evaluateStudy(dataset.series, undefined, detector)` from [benchmark-data.js](../demo/benchmark-data.js). The evaluator passes an isolated copy of one person's calls at a time. Return chronological signals with a `date`, a call `id` (required when several calls share a date), a `status` (`주의`, `관심`, `정상` or `기록 부족`), and `metrics` entries containing `field`, boolean `flagged` and optional boolean `near`. Unknown calls or fields and out-of-order signals are rejected. Match the seed, person count and day count when sharing results so others can reproduce the comparison.
+In Node, pass your detector as the third argument to `evaluateStudy(dataset.series, undefined, detector)` from [benchmark-data.js](../demo/benchmark-data.js). The evaluator passes an isolated copy of one person's calls at a time. Return chronological signals with a `date`, a call `id` (required when several calls share a date), a `status` and `metrics` entries containing `field`, boolean `flagged` and optional boolean `near`. Use `주의` when any metric is flagged, `관심` when any metric is near and none is flagged, `정상` when metrics were evaluated and none is flagged or near, and `기록 부족` with an empty metrics array. Unknown calls or fields, contradictory statuses and out-of-order signals are rejected. Match the seed, person count and day count when sharing results so others can reproduce the comparison.

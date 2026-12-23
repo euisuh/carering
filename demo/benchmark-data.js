@@ -27,6 +27,12 @@ const benchmark = (() => {
 
   function generateStudy(seed = 7, persons = 30, days = 60) {
     let state = seed >>> 0;
+    // Use a separate stream so schedule changes leave the event and metric draws intact.
+    let scheduleState = (seed ^ 0x9e3779b9) >>> 0;
+    function scheduleRandom() {
+      scheduleState = (Math.imul(1664525, scheduleState) + 1013904223) >>> 0;
+      return scheduleState / 2 ** 32;
+    }
     function random() {
       state = (Math.imul(1664525, state) + 1013904223) >>> 0;
       return state / 2 ** 32;
@@ -38,6 +44,7 @@ const benchmark = (() => {
     const dateAt = day => shiftDate('2026-05-01', -day);
     return Array.from({ length: persons }, (_, person) => {
       const scenario = scenarios[person % scenarios.length];
+      const hour = [9, 14, 19][Math.floor(scheduleRandom() * 3)];
       const baseline = 74 + random() * 8;
       const latency = 1.5 + random() * 0.7;
       const speech = integer(100, 124);
@@ -57,6 +64,7 @@ const benchmark = (() => {
       const events = [];
       const calls = [];
       for (let day = 0; day < days; day++) {
+        const minute = Math.floor(scheduleRandom() * 90);
         if (scenario === 'gap' && day >= onset - gap && day < onset) continue;
         const acute = ['single-dip', 'two-dips'].includes(scenario) && day === onset;
         const weak = scenario === 'two-dips' && day === secondDip;
@@ -73,7 +81,8 @@ const benchmark = (() => {
           : acute || sustained || expectAbstain ? magnitude : 0;
         const latencyShift = voiceEvent && field === 'lat' ? latencyRise : correlated ? shift * 0.025 : 0;
         calls.push({
-          date, time: '10:00', dur: '8m 00s', note: '',
+          date, time: String(hour + Math.floor(minute / 60)).padStart(2, '0')
+            + ':' + String(minute % 60).padStart(2, '0'), dur: '8m 00s', note: '',
           score: Math.round(baseline + noise + weekdayEffect - shift),
           lat: Number((latency + (random() - 0.5) * (noisy ? 0.8 : 0.3) + latencyShift).toFixed(2)),
           wpm: speech + integer(noisy ? -6 : -3, noisy ? 6 : 3) - (voiceEvent && field === 'wpm' ? speechDrop : 0),
@@ -111,8 +120,9 @@ const benchmark = (() => {
           ? Math.max(0, previous + Math.round(change * scale) - Math.round(config.k * floor * scale))
           : (1 - config.λ) * previous + config.λ * change / floor;
         const limit = cusum ? Math.round(config.h * floor * scale) : config.h;
-        state[field] = { date: signal.date, value: current };
-        return { field, flagged: current >= limit };
+        const flagged = current >= limit;
+        state[field] = { date: signal.date, value: flagged ? 0 : current };
+        return { field, flagged };
       });
       return { ...signal, metrics, status: metrics.some(metric => metric.flagged) ? '주의' : '정상' };
     });
@@ -175,13 +185,13 @@ const benchmark = (() => {
 
   function studyMetrics({ persons, expectedEvents, detectedEvents, expectedAbstentions, eventsInAbstention,
     falseAlerts, repeatAlerts, negativeCalls, falseAlertsOnNegativeCalls, delayDays,
-    expectedWatchEvents, detectedWatchEvents, watchAlerts }) {
+    expectedWatchEvents, detectedWatchEvents, watchAlerts }, supportsWatch = true) {
     const totalAlerts = detectedEvents + falseAlerts + repeatAlerts + watchAlerts;
     return {
       persons, expectedEvents, detectedEvents, expectedAbstentions, eventsInAbstention, falseAlerts,
       repeatAlerts, totalAlerts, watchAlerts, expectedWatchEvents, detectedWatchEvents,
       missedEvents: expectedEvents - detectedEvents,
-      watchRecall: expectedWatchEvents ? detectedWatchEvents / expectedWatchEvents : null,
+      watchRecall: supportsWatch && expectedWatchEvents ? detectedWatchEvents / expectedWatchEvents : null,
       precision: detectedEvents + falseAlerts ? detectedEvents / (detectedEvents + falseAlerts) : null,
       recall: expectedEvents ? detectedEvents / expectedEvents : null,
       falseAlertsPer100NegativeCalls: negativeCalls ? 100 * falseAlertsOnNegativeCalls / negativeCalls : null,
@@ -208,10 +218,12 @@ const benchmark = (() => {
         || !['주의', '관심', '정상', '기록 부족'].includes(signal.status)
         || !Array.isArray(signal.metrics) || signal.metrics.some(metric =>
           !Object.hasOwn(rules, metric?.field) || typeof metric.flagged !== 'boolean'
-          || (metric.near !== undefined && typeof metric.near !== 'boolean'))
-        || (signal.status === '주의' && !signal.metrics.some(metric => metric.flagged))) {
+          || (metric.near !== undefined && typeof metric.near !== 'boolean'))) {
         throw new TypeError('Invalid detector signal. Use existing call IDs, known metrics and chronological order.');
       }
+      const status = signal.metrics.some(metric => metric.flagged) ? '주의'
+        : signal.metrics.some(metric => metric.near) ? '관심' : signal.metrics.length ? '정상' : '기록 부족';
+      if (signal.status !== status) throw new TypeError('Invalid detector signal. Status must match metric evidence.');
       remaining.set(id, remaining.get(id) - 1);
       previous = id;
     }
@@ -221,7 +233,7 @@ const benchmark = (() => {
   function evaluateStudy(dataset, thresholds, detector) {
     const getSignals = typeof detector === 'function' ? calls => contributedSignals(calls, detector)
       : detector ? calls => comparisonSignals(detect(calls), detector) : calls => detect(calls, thresholds);
-    return studyMetrics(studyCounts(dataset, getSignals));
+    return studyMetrics(studyCounts(dataset, getSignals), typeof detector !== 'string');
   }
 
   function* studyResults(dataset, { floorScale = 1, madMultiplier = 3 } = {}, policy = { refractoryDays: 7 }) {
@@ -244,9 +256,9 @@ const benchmark = (() => {
       counts.forEach((result, index) => {
         for (const key of Object.keys(result)) totals[index][key] += result[key];
       });
-      yield [scenario, counts.map(studyMetrics)];
+      yield [scenario, counts.map((count, index) => studyMetrics(count, index < 3))];
     }
-    yield ['All scenarios', totals.map(studyMetrics)];
+    yield ['All scenarios', totals.map((count, index) => studyMetrics(count, index < 3))];
   }
 
   function replayPolicy(series, thresholds, policy) {

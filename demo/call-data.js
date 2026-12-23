@@ -108,6 +108,8 @@ function metricValues(calls, field) {
 
 function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays = 3,
   fields = Object.keys(TREND_RULES), quietStart = '', quietEnd = '' } = {}) {
+  const rules = Object.entries(TREND_RULES).filter(([field]) => fields.includes(field));
+  if (!rules.length) throw new RangeError('Select at least one metric.');
   const ordered = calls.filter(validCall).sort((a, b) => callId(a).localeCompare(callId(b)));
   const counts = new Map();
   const timedDates = new Set();
@@ -117,7 +119,6 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays
     if (call.time) timedDates.add(call.date);
   }
   const ambiguous = call => counts.get(callId(call)) > 1 || (!call.time && timedDates.has(call.date));
-  const rules = Object.entries(TREND_RULES).filter(([field]) => fields.includes(field));
   const lastAlert = new Map();
   const recent = Object.fromEntries(rules.map(([field]) => [field, []]));
   const reference = Object.fromEntries(rules.map(([field]) => [field, []]));
@@ -195,13 +196,15 @@ function trendDescription(calls, history = CALL_HISTORY) {
   const signals = trendSignals(history).filter(signal => ids.has(signal.id));
   const insufficient = '개인 기준선을 계산할 통화 기록이 부족합니다.';
   if (!signals.some(signal => signal.metrics.length)) return insufficient;
+  const dateCounts = new Map();
+  for (const call of history) dateCounts.set(call?.date, (dateCounts.get(call?.date) ?? 0) + 1);
   const findings = signals.filter(signal => ['주의', '관심'].includes(signal.status)).map(({ id, date, status, metrics }) => {
     const labels = metrics.filter(metric => status === '주의' ? metric.flagged : metric.near)
       .map(({ field, value, baseline, referenceBaseline }) => {
         const { label, unit } = Object.values(METRICS).find(metric => metric.field === field);
         return label + ' ' + value + unit + ' (기준선 ' + (referenceBaseline ?? baseline) + unit + ')';
       });
-    const label = history.filter(call => call?.date === date).length > 1
+    const label = dateCounts.get(date) > 1
       ? id.slice(5).replace('T', ' ') : date.slice(5);
     return label + ' ' + status + ' · ' + labels.join(', ');
   });

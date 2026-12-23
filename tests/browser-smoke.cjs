@@ -116,8 +116,8 @@ test('demo pages render from file URLs without browser errors', async () => {
     assert.equal(await page.locator('#results tr').count(), 60);
     assert.match(await content('#summary'), /Seed 7/);
     assert.equal(await page.locator('#second-seed-heading').isHidden(), true);
-    assert.match(await content('#results tr:nth-child(4)'), /CUSUM57\.1%44\.4%0\.0%1064256/);
-    assert.match(await content('#results tr:nth-child(5)'), /EWMA57\.9%61\.1%0\.0%782241/);
+    assert.match(await content('#results tr:nth-child(4)'), /CUSUM66\.7%44\.4%—104618/);
+    assert.match(await content('#results tr:nth-child(5)'), /EWMA64\.7%61\.1%—76926/);
 
     await page.getByLabel('Show second seed').check();
     await page.locator('#second-seed-heading').waitFor();
@@ -136,10 +136,14 @@ test('demo pages render from file URLs without browser errors', async () => {
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     await page.locator('#second-seed-heading').waitFor();
     assert.deepEqual((await page.locator('#results tr:nth-child(3) td').allTextContents()).slice(4, 8),
-      ['18', '0', '0', '0']);
+      ['6', '99', '4', '116']);
     await page.getByText('Inspect alerts and missed events by person').click();
-    await page.getByLabel('Synthetic person').selectOption('2');
+    await page.getByLabel('Synthetic person').selectOption('3');
     assert.match(await content('#replay-events'), /Missed · .* Emotion score/);
+    for (const metric of await page.locator('input[name="fields"]').all()) await metric.uncheck();
+    await page.getByRole('button', { name: 'Run benchmark' }).click();
+    assert.equal(await page.getByRole('alert').textContent(), 'Select at least one metric.');
+    assert.equal(await page.locator('#results tr').count(), 60);
 
     const [exported] = await Promise.all([
       page.waitForEvent('download'),

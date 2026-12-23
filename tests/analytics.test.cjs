@@ -197,13 +197,14 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
   const results = run('--compare');
   assert.deepEqual(Object.entries(results).map(([name, result]) =>
     [name, result.detectedEvents, result.falseAlerts, result.repeatAlerts, result.totalAlerts]), [
-    ['Median/MAD', 14, 23, 2, 39], ['CUSUM', 8, 6, 42, 56], ['EWMA', 11, 8, 22, 41],
+    ['Median/MAD', 14, 23, 2, 39], ['CUSUM', 8, 4, 6, 18], ['EWMA', 11, 6, 9, 26],
   ]);
   const published = readFileSync('docs/trend-detection.md', 'utf8');
   const table = [
     ['Event precision', r => (100 * r.precision).toFixed(1) + '%'],
     ['Event recall', r => `${(100 * r.recall).toFixed(1)}% (${r.detectedEvents} of ${r.expectedEvents})`],
-    ['Watch recall', r => `${(100 * r.watchRecall).toFixed(1)}% (${r.detectedWatchEvents} of ${r.expectedWatchEvents})`],
+    ['Watch recall', r => r.watchRecall === null ? '—'
+      : `${(100 * r.watchRecall).toFixed(1)}% (${r.detectedWatchEvents} of ${r.expectedWatchEvents})`],
     ['Events in abstention', r => `${r.eventsInAbstention} of ${r.expectedAbstentions}`],
     ['False alerts', r => r.falseAlerts],
     ['Repeat alerts', r => r.repeatAlerts],
@@ -215,9 +216,6 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
   for (const [label, format] of table) {
     assert.ok(published.includes('| ' + [label, ...Object.values(results).map(format)].join(' | ') + ' |'), label);
   }
-  const defaults = results['Median/MAD'];
-  assert.ok(readFileSync('README.md', 'utf8').includes(
-    `detects ${defaults.detectedEvents} of ${defaults.expectedEvents} events with **${(100 * defaults.precision).toFixed(1)}% event precision**, ${defaults.falseAlerts} false alerts, and ${defaults.repeatAlerts} repeat alerts`));
   assert.deepEqual(run('--dataset', '--persons', '2', '--days', '40'),
     { schemaVersion: 2, seed: 7, persons: 2, days: 40, series: calls,
       config: { thresholds: { floorScale: 1, madMultiplier: 3 },
@@ -227,6 +225,49 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
     assert.equal(result.eventsInAbstention, 3);
     assert.ok(result.meanDelayDays >= 0);
   }
+  assert.equal(results.CUSUM.watchRecall, null);
+  assert.equal(results.EWMA.watchRecall, null);
+  const [header, first] = execFileSync(process.execPath,
+    ['scripts/generate-benchmark.cjs', '--persons', '2', '--days', '40', '--format', 'csv'], { encoding: 'utf8' }).split('\n');
+  assert.equal(header.split(',').at(-1), 'time');
+  assert.equal(first.split(',').at(-1), calls[0].calls[0].time);
+});
+
+test('multi-seed benchmark reproduces the published means, spread and bootstrap intervals', () => {
+  const args = ['scripts/generate-benchmark.cjs', '--compare', '--seeds', '20'];
+  const run = () => JSON.parse(execFileSync(process.execPath, args));
+  const study = run();
+  assert.deepEqual(run(), study);
+  const { seed, seeds, persons, days, detectors } = study;
+  assert.deepEqual([seed, seeds, persons, days], [0, 20, 30, 60]);
+  const expected = { 'Median/MAD': [0.404, 0.850], CUSUM: [0.658, 0.422], EWMA: [0.641, 0.597] };
+  const published = readFileSync('docs/trend-detection.md', 'utf8');
+  const percent = n => (100 * n).toFixed(1) + '%';
+  for (const [name, result] of Object.entries(detectors)) {
+    const cells = Object.values(result).map(({ samples, mean, standardDeviation, confidenceInterval95 }, index) => {
+      assert.equal(samples, 20);
+      assert.ok(Math.abs(mean - expected[name][index]) < 0.0005);
+      assert.ok(standardDeviation > 0);
+      const [lower, upper] = confidenceInterval95;
+      assert.ok(0 <= lower && lower < mean && mean < upper && upper <= 1);
+      return `${percent(mean)} ± ${percent(standardDeviation)} [${percent(lower)}, ${percent(upper)}]`;
+    });
+    assert.ok(published.includes('| ' + [name, ...cells].join(' | ') + ' |'), name);
+  }
+  const mad = detectors['Median/MAD'];
+  assert.ok(readFileSync('README.md', 'utf8').includes(
+    `**${percent(mad.precision.mean)} mean event precision** and **${percent(mad.recall.mean)} mean event recall**`));
+});
+
+test('policy sweep scores cooldowns on the same seed range and reports efficient choices', () => {
+  const sweep = JSON.parse(execFileSync(process.execPath, ['scripts/generate-benchmark.cjs', '--sweep-policy']));
+  assert.deepEqual([sweep.seed, sweep.seeds, sweep.persons, sweep.days], [0, 20, 30, 60]);
+  assert.deepEqual(Object.keys(sweep.cooldowns), ['0', '3', '7', '14']);
+  assert.deepEqual(sweep.efficientCooldowns, [14]);
+  assert.equal(sweep.cooldowns[0].totalAlerts.mean, 54.2);
+  assert.equal(sweep.cooldowns[14].totalAlerts.mean, 31.2);
+  assert.equal(sweep.cooldowns[14].missedEvents.mean, sweep.cooldowns[0].missedEvents.mean);
+  assert.ok(sweep.cooldowns[14].meanDelayDays.mean > 0);
 });
 
 test('study seeds vary voice features, event timing, duration and gaps', () => {
@@ -308,13 +349,40 @@ test('CUSUM keeps metric state across a missing value and resets after a long ga
   const at = day => daysBefore('2026-05-01', -day);
   const call = (day, lat) => ({ date: at(day), lat, score: 75 });
   const calls = [...Array.from({ length: 5 }, (_, day) => call(day, 1)),
-    call(5, 2.2), call(6, null), call(7, 1.4),
-    ...Array.from({ length: 5 }, (_, day) => call(day + 25, 1)), call(30, 1.4)];
+    call(5, 2.1), call(6, null), call(7, 1.4), call(8, 2.1),
+    ...Array.from({ length: 5 }, (_, day) => call(day + 25, 1)), call(30, 2)];
   const events = [7, 30].map(day => ({ start: at(day), end: at(day), field: 'lat' }));
   const result = evaluateStudy([{ calls, events }], undefined, 'CUSUM');
   assert.equal(result.detectedEvents, 1);
-  assert.equal(result.falseAlerts, 1);
-  assert.equal(result.totalAlerts, 2);
+  assert.equal(result.falseAlerts, 0);
+  assert.equal(result.totalAlerts, 1);
+});
+
+test('CUSUM and EWMA restart at zero after each metric alert', () => {
+  const { evaluateStudy, comparisonDetectors } = require('../demo/benchmark-data.js');
+  const at = day => daysBefore('2026-05-01', -day);
+  const calls = [1, 1, 1, 1, 1, 2.3, 1.6].map((lat, day) => ({ date: at(day), lat }));
+  const events = [{ start: at(5), end: at(6), field: 'lat' }];
+  for (const detector of comparisonDetectors) {
+    const result = evaluateStudy([{ calls, events }], undefined, detector);
+    assert.equal(result.detectedEvents, 1, detector);
+    assert.equal(result.repeatAlerts, 0, detector);
+    assert.equal(result.totalAlerts, 1, detector);
+  }
+});
+
+test('seeded schedules allow partial quiet-hour suppression', () => {
+  const { generateStudy, evaluateStudy } = require('../demo/benchmark-data.js');
+  const data = generateStudy();
+  assert.deepEqual(data, generateStudy(7));
+  assert.notEqual(data[0].calls[0].time, generateStudy(8)[0].calls[0].time);
+  assert.ok(data.every(({ calls }) => calls.every(({ time }) => /^(09|10|14|15|19|20):[0-5]\d$/.test(time))));
+  const options = { refractoryDays: 0 };
+  const unrestricted = evaluateStudy(data, options);
+  const restricted = evaluateStudy(data, { ...options, quietStart: '09:00', quietEnd: '11:00' });
+  assert.ok(restricted.totalAlerts > 0 && restricted.totalAlerts < unrestricted.totalAlerts);
+  assert.ok(restricted.detectedEvents > 0 && restricted.detectedEvents < unrestricted.detectedEvents);
+  assert.throws(() => evaluateStudy(data, { fields: [] }), /Select at least one metric/);
 });
 
 test('family policy suppresses repeats per metric and quiet hours do not start cooldown', () => {
@@ -359,4 +427,12 @@ test('contributed detector receives isolated data and must use real ordered call
     [second, first], [first, first], [flag(undefined)]]) {
     assert.throws(() => evaluateStudy(data, undefined, () => signals), /Invalid detector signal/);
   }
+  for (const status of ['정상', '기록 부족', '관심']) {
+    assert.throws(() => evaluateStudy(data, undefined, () => [{ ...first, status }]), /Status must match metric evidence/);
+  }
+  const watch = { ...first, status: '관심', metrics: [{ field: 'score', flagged: false, near: true }] };
+  const watchData = [{ calls, events: [{ start: date, end: date, field: 'score', expect: 'watch' }] }];
+  assert.equal(evaluateStudy(watchData, undefined, () => [watch]).watchRecall, 1);
+  assert.throws(() => evaluateStudy(watchData, undefined, () => [{ ...watch, status: '정상' }]),
+    /Status must match metric evidence/);
 });

@@ -11,13 +11,16 @@ let worker;
 let request = 0;
 
 async function renderBenchmark() {
-  const current = ++request;
   const form = new FormData(controls);
+  const fields = form.getAll('fields');
+  document.getElementById('policy-error').hidden = fields.length > 0;
+  if (!fields.length) return;
+  const current = ++request;
   const number = name => Number(form.get(name));
   const [seed, persons, days] = ['seed', 'persons', 'days'].map(number);
   const secondSeed = document.getElementById('second-seed').checked;
   const thresholds = { floorScale: number('floorScale'), madMultiplier: number('madMultiplier') };
-  const policy = { refractoryDays: number('refractoryDays'), fields: form.getAll('fields'),
+  const policy = { refractoryDays: number('refractoryDays'), fields,
     quietStart: form.get('quietStart'), quietEnd: form.get('quietEnd') };
   const labels = ['Default', 'Tuned', 'Family policy', ...benchmark.comparisonDetectors];
   worker?.terminate();
