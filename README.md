@@ -83,7 +83,7 @@ The [interactive guardian demo](demo/app.html) shows home, analytics, and call h
 
 CareRing compares each call with the median of up to seven recent observations and uses median absolute deviation (MAD) to account for the person's usual variability. The score threshold is `max(6, 3 × MAD)`; response latency, speech rate, and pauses use the same calculation with their own thresholds and directions. On April 4, a score of 69 was eight points below the baseline of 77 and triggered a wellness flag.
 
-The seeded benchmark exports labeled call logs as JSON or CSV. On seed 7, median/MAD detects 14 of 21 events with **36.8% event precision**, 24 false alerts, and 8 repeat alerts. Compare median/MAD, CUSUM, and EWMA by scenario, reveal a second seed, and download a versioned JSON dataset in the [interactive benchmark playground](demo/benchmark.html). [Detector rules and benchmark results](docs/trend-detection.md).
+The seeded benchmark exports labeled call logs as JSON or CSV. On seed 7, median/MAD detects 14 of 18 events with **37.8% event precision**, 23 false alerts, and 2 repeat alerts. It also catches 2 of 3 watch events. Compare median/MAD, CUSUM, and EWMA by scenario, reveal a second seed, and download a versioned JSON dataset with replay settings in the [interactive benchmark playground](demo/benchmark.html). Replay a family alert policy to compare missed events and alert volume as you change cooldown, metrics, and quiet hours. [Detector rules and benchmark results](docs/trend-detection.md).
 
 ## Run locally
 

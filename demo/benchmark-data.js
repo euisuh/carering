@@ -1,6 +1,6 @@
 const benchmark = (() => {
-  const { daysBefore: shiftDate, trendSignals: detect, TREND_RULES: rules } = typeof module === 'undefined'
-    ? { daysBefore, trendSignals, TREND_RULES } : require('./call-data.js');
+  const { daysBefore: shiftDate, trendSignals: detect, TREND_RULES: rules, validCall: validTimestamp, callId: timestampId } = typeof module === 'undefined'
+    ? { daysBefore, trendSignals, TREND_RULES, validCall, callId } : require('./call-data.js');
 
   function generateBenchmark() {
     return [
@@ -46,7 +46,7 @@ const benchmark = (() => {
       const duration = integer(10, 20);
       const end = Math.min(days - 1, onset + duration - 1);
       const secondDip = onset + integer(4, 8);
-      const gap = integer(15, 17);
+      const gap = Math.min(integer(15, 17), onset - 5);
       const magnitude = 8 + random() * 7;
       const weakDip = 4.5 + random() * 0.5;
       const latencyRise = 0.4 + random() * 0.65;
@@ -81,21 +81,18 @@ const benchmark = (() => {
         });
         if (expectAbstain || acute || weak || voiceEvent || ((drift || sustained) && day === onset)) {
           events.push({ start: date, end: drift || sustained ? dateAt(end) : date,
-            field: voiceEvent ? field : 'score', ...(expectAbstain ? { expectAbstain } : {}) });
+            field: voiceEvent ? field : 'score', ...(expectAbstain ? { expectAbstain } : {}), ...(weak ? { expect: 'watch' } : {}) });
         }
       }
       return { id: person + 1, scenario, calls, events };
     });
   }
 
-  const comparators = {
-    CUSUM: (previous, change) => Math.max(0, previous + change - 0.5),
-    EWMA: (previous, change) => 0.6 * previous + 0.4 * change,
-  };
+  const detectors = { CUSUM: { k: 0.5, h: 1.5 }, EWMA: { λ: 0.4, h: 0.65 } };
+  const comparisonDetectors = Object.keys(detectors);
 
   function comparisonSignals(signals, detector) {
-    const update = comparators[detector];
-    const limit = detector === 'CUSUM' ? 1.5 : 0.65;
+    const config = detectors[detector];
     const state = {};
     return signals.map(signal => {
       if (!signal.metrics.length) return signal;
@@ -106,7 +103,14 @@ const benchmark = (() => {
         const { floor, direction } = rules[field];
         const prior = state[field];
         const previous = prior && prior.date >= cutoff ? prior.value : 0;
-        const current = update(previous, direction * (value - baseline) / floor);
+        const change = direction * (value - baseline);
+        // Accumulate CUSUM in metric units at fixed precision, avoiding rounded floor-unit ratios.
+        const scale = 1e8;
+        const cusum = detector === 'CUSUM';
+        const current = cusum
+          ? Math.max(0, previous + Math.round(change * scale) - Math.round(config.k * floor * scale))
+          : (1 - config.λ) * previous + config.λ * change / floor;
+        const limit = cusum ? Math.round(config.h * floor * scale) : config.h;
         state[field] = { date: signal.date, value: current };
         return { field, flagged: current >= limit };
       });
@@ -114,7 +118,7 @@ const benchmark = (() => {
     });
   }
 
-  function studyCounts(dataset, getSignals) {
+  function studyCounts(dataset, getSignals, onReplay) {
     let repeatAlerts = 0;
     let falseAlerts = 0;
     let negativeCalls = 0;
@@ -124,10 +128,18 @@ const benchmark = (() => {
     let eventsInAbstention = 0;
     let detectedEvents = 0;
     let delayDays = 0;
+    let expectedWatchEvents = 0;
+    let detectedWatchEvents = 0;
+    let watchAlerts = 0;
     for (const { calls, events } of dataset) {
       const signals = getSignals(calls);
       const flags = signals.filter(signal => signal.status === '주의');
-      expectedEvents += events.filter(event => !event.expectAbstain).length;
+      const watchEvents = events.filter(event => event.expect === 'watch');
+      expectedEvents += events.filter(event => !event.expectAbstain && event.expect !== 'watch').length;
+      expectedWatchEvents += watchEvents.length;
+      detectedWatchEvents += watchEvents.filter(event => signals.some(signal =>
+        ['주의', '관심'].includes(signal.status) && event.start <= signal.date && signal.date <= event.end
+        && signal.metrics.some(metric => metric.field === event.field && (metric.flagged || metric.near)))).length;
       for (const event of events.filter(event => event.expectAbstain)) {
         expectedAbstentions++;
         if (signals.some(signal => signal.date === event.start && signal.status === '기록 부족')) eventsInAbstention++;
@@ -136,7 +148,7 @@ const benchmark = (() => {
       const matched = new Set();
       for (const flag of flags) {
         const activeEvents = events.filter(event => event.start <= flag.date && flag.date <= event.end);
-        const candidates = activeEvents.filter(event => !event.expectAbstain
+        const candidates = activeEvents.filter(event => !event.expectAbstain && event.expect !== 'watch'
           && flag.metrics.some(metric => metric.flagged && metric.field === event.field));
         const event = candidates.find(candidate => !matched.has(candidate));
         if (event) {
@@ -145,22 +157,31 @@ const benchmark = (() => {
           delayDays += (Date.parse(flag.date) - Date.parse(event.start)) / 86_400_000;
         } else if (candidates.length) {
           repeatAlerts++;
+        } else if (activeEvents.some(event => event.expect === 'watch')
+          && flag.metrics.filter(metric => metric.flagged).every(metric =>
+            activeEvents.some(event => event.expect === 'watch' && event.field === metric.field))) {
+          watchAlerts++;
         } else {
           falseAlerts++;
           if (!activeEvents.length) falseAlertsOnNegativeCalls++;
         }
       }
+      onReplay?.(flags, events.filter(event => !event.expectAbstain && event.expect !== 'watch' && !matched.has(event)));
     }
     return { persons: dataset.length, expectedEvents, detectedEvents, expectedAbstentions,
-      eventsInAbstention, falseAlerts, repeatAlerts, negativeCalls, falseAlertsOnNegativeCalls, delayDays };
+      eventsInAbstention, falseAlerts, repeatAlerts, negativeCalls, falseAlertsOnNegativeCalls, delayDays,
+      expectedWatchEvents, detectedWatchEvents, watchAlerts };
   }
 
   function studyMetrics({ persons, expectedEvents, detectedEvents, expectedAbstentions, eventsInAbstention,
-    falseAlerts, repeatAlerts, negativeCalls, falseAlertsOnNegativeCalls, delayDays }) {
-    const totalAlerts = detectedEvents + falseAlerts + repeatAlerts;
+    falseAlerts, repeatAlerts, negativeCalls, falseAlertsOnNegativeCalls, delayDays,
+    expectedWatchEvents, detectedWatchEvents, watchAlerts }) {
+    const totalAlerts = detectedEvents + falseAlerts + repeatAlerts + watchAlerts;
     return {
       persons, expectedEvents, detectedEvents, expectedAbstentions, eventsInAbstention, falseAlerts,
-      repeatAlerts, totalAlerts,
+      repeatAlerts, totalAlerts, watchAlerts, expectedWatchEvents, detectedWatchEvents,
+      missedEvents: expectedEvents - detectedEvents,
+      watchRecall: expectedWatchEvents ? detectedWatchEvents / expectedWatchEvents : null,
       precision: detectedEvents + falseAlerts ? detectedEvents / (detectedEvents + falseAlerts) : null,
       recall: expectedEvents ? detectedEvents / expectedEvents : null,
       falseAlertsPer100NegativeCalls: negativeCalls ? 100 * falseAlertsOnNegativeCalls / negativeCalls : null,
@@ -169,21 +190,47 @@ const benchmark = (() => {
     };
   }
 
+  function contributedSignals(calls, detector) {
+    const byDate = new Map();
+    const remaining = new Map();
+    for (const call of calls.filter(validTimestamp)) {
+      const id = timestampId(call);
+      byDate.set(call.date, byDate.has(call.date) ? null : id);
+      remaining.set(id, (remaining.get(id) ?? 0) + 1);
+    }
+
+    const signals = detector(structuredClone(calls));
+    if (!Array.isArray(signals)) throw new TypeError('Detector must return an array of signals.');
+    let previous = '';
+    for (const signal of signals) {
+      const id = signal?.id ?? byDate.get(signal?.date);
+      if (!remaining.get(id) || id < previous || id.slice(0, 10) !== signal.date
+        || !['주의', '관심', '정상', '기록 부족'].includes(signal.status)
+        || !Array.isArray(signal.metrics) || signal.metrics.some(metric =>
+          !Object.hasOwn(rules, metric?.field) || typeof metric.flagged !== 'boolean'
+          || (metric.near !== undefined && typeof metric.near !== 'boolean'))
+        || (signal.status === '주의' && !signal.metrics.some(metric => metric.flagged))) {
+        throw new TypeError('Invalid detector signal. Use existing call IDs, known metrics and chronological order.');
+      }
+      remaining.set(id, remaining.get(id) - 1);
+      previous = id;
+    }
+    return signals;
+  }
+
   function evaluateStudy(dataset, thresholds, detector) {
-    const getSignals = typeof detector === 'function' ? detector
+    const getSignals = typeof detector === 'function' ? calls => contributedSignals(calls, detector)
       : detector ? calls => comparisonSignals(detect(calls), detector) : calls => detect(calls, thresholds);
     return studyMetrics(studyCounts(dataset, getSignals));
   }
 
-  const comparisonDetectors = Object.keys(comparators);
-
-  function* studyResults(dataset, { floorScale = 1, madMultiplier = 3 } = {}) {
+  function* studyResults(dataset, { floorScale = 1, madMultiplier = 3 } = {}, policy = { refractoryDays: 7 }) {
     const groups = new Map();
     for (const series of dataset) {
       if (!groups.has(series.scenario)) groups.set(series.scenario, []);
       groups.get(series.scenario).push(series);
     }
-    const totals = [undefined, undefined, ...comparisonDetectors].map(() => studyCounts([], null));
+    const totals = [undefined, undefined, undefined, ...comparisonDetectors].map(() => studyCounts([], null));
     for (const [scenario, group] of groups) {
       const defaults = new Map(group.map(({ calls }) => [calls, detect(calls)]));
       const defaultCounts = studyCounts(group, calls => defaults.get(calls));
@@ -191,6 +238,7 @@ const benchmark = (() => {
         defaultCounts,
         floorScale === 1 && madMultiplier === 3 ? defaultCounts
           : studyCounts(group, calls => detect(calls, { floorScale, madMultiplier })),
+        studyCounts(group, calls => detect(calls, { floorScale, madMultiplier, ...policy })),
         ...comparisonDetectors.map(detector => studyCounts(group, calls => comparisonSignals(defaults.get(calls), detector))),
       ];
       counts.forEach((result, index) => {
@@ -201,11 +249,20 @@ const benchmark = (() => {
     yield ['All scenarios', totals.map(studyMetrics)];
   }
 
-  function exportStudy(seed, persons, days, series = generateStudy(seed, persons, days)) {
-    return { schemaVersion: 1, seed, persons, days, series };
+  function replayPolicy(series, thresholds, policy) {
+    let replay;
+    studyCounts([series], calls => detect(calls, { ...thresholds, ...policy }),
+      (alerts, missed) => { replay = { alerts, missed }; });
+    return replay;
   }
 
-  return { generateBenchmark, generateStudy, evaluateStudy, comparisonDetectors, studyResults, exportStudy };
+  function exportStudy(seed, persons, days, series = generateStudy(seed, persons, days),
+    thresholds = { floorScale: 1, madMultiplier: 3 }, policy = { refractoryDays: 7 }, secondSeed = false) {
+    return { schemaVersion: 2, seed, persons, days, series,
+      config: { thresholds, detectors: structuredClone(detectors), policy, secondSeed } };
+  }
+
+  return { generateBenchmark, generateStudy, evaluateStudy, comparisonDetectors, studyResults, replayPolicy, exportStudy };
 })();
 
 if (typeof module !== 'undefined') module.exports = benchmark;

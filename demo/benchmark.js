@@ -2,6 +2,9 @@ const controls = document.getElementById('controls');
 const results = document.getElementById('results');
 const summary = document.getElementById('summary');
 const comparisonHeading = document.getElementById('second-seed-heading');
+const replay = document.getElementById('replay');
+const replayPerson = document.getElementById('replay-person');
+const replayEvents = document.getElementById('replay-events');
 const download = document.getElementById('download');
 const percentage = value => value === null ? '—' : (100 * value).toFixed(1) + '%';
 let worker;
@@ -9,13 +12,17 @@ let request = 0;
 
 async function renderBenchmark() {
   const current = ++request;
-  const { seed, persons, days, floorScale, madMultiplier } = Object.fromEntries(
-    [...new FormData(controls)].map(([name, value]) => [name, Number(value)]));
+  const form = new FormData(controls);
+  const number = name => Number(form.get(name));
+  const [seed, persons, days] = ['seed', 'persons', 'days'].map(number);
   const secondSeed = document.getElementById('second-seed').checked;
-  const thresholds = { floorScale, madMultiplier };
-  const labels = ['Default', 'Tuned', ...benchmark.comparisonDetectors];
+  const thresholds = { floorScale: number('floorScale'), madMultiplier: number('madMultiplier') };
+  const policy = { refractoryDays: number('refractoryDays'), fields: form.getAll('fields'),
+    quietStart: form.get('quietStart'), quietEnd: form.get('quietEnd') };
+  const labels = ['Default', 'Tuned', 'Family policy', ...benchmark.comparisonDetectors];
   worker?.terminate();
   download.disabled = true;
+  replay.hidden = true;
   results.replaceChildren();
   comparisonHeading.hidden = true;
   summary.textContent = 'Running benchmark…';
@@ -31,7 +38,8 @@ async function renderBenchmark() {
         heading.scope = 'row';
         heading.textContent = name;
         row.append(heading);
-        const cells = [labels[index], percentage(result.precision), percentage(result.recall), result.falseAlerts,
+        const cells = [labels[index], percentage(result.precision), percentage(result.recall), percentage(result.watchRecall),
+          result.missedEvents, result.falseAlerts,
           result.repeatAlerts, result.totalAlerts, result.alertsPerDetectedEvent?.toFixed(2) ?? '—',
           result.meanDelayDays?.toFixed(2) ?? '—', result.eventsInAbstention + ' / ' + result.expectedAbstentions];
         const validation = comparisons.get(name)?.[index];
@@ -41,9 +49,31 @@ async function renderBenchmark() {
     }
     summary.textContent = 'Seed ' + seed + ' · ' + persons + ' people · ' + days + ' days per person'
       + (secondSeed ? ' · Second seed ' + ((seed + 1) >>> 0) : '');
+    replayPerson.replaceChildren(...Array.from({ length: persons }, (_, index) =>
+      new Option('Person ' + (index + 1), index + 1)));
+    function showReplay() {
+      if (!replay.open || replay.hidden) return;
+      const series = benchmark.generateStudy(seed, Number(replayPerson.value), days).at(-1);
+      const { alerts, missed } = benchmark.replayPolicy(series, thresholds, policy);
+      const names = { score: 'Emotion score', lat: 'Response latency', wpm: 'Speech rate', pau: 'Pauses' };
+      const items = [
+        ...alerts.map(signal => 'Alert · ' + signal.id.replace('T', ' ') + ' · '
+          + signal.metrics.filter(metric => metric.flagged).map(metric => names[metric.field]).join(', ')),
+        ...missed.map(event => 'Missed · ' + event.start + (event.end === event.start ? '' : ' to ' + event.end)
+          + ' · ' + names[event.field]),
+      ];
+      replayEvents.replaceChildren(...(items.length ? items : ['No alerts or missed alert events.']).map(item => {
+        const entry = document.createElement('li');
+        entry.textContent = item;
+        return entry;
+      }));
+    }
+    replayPerson.onchange = replay.ontoggle = showReplay;
+    replay.hidden = false;
+    showReplay();
     download.disabled = false;
     download.onclick = () => {
-      const dataset = benchmark.exportStudy(seed, persons, days);
+      const dataset = benchmark.exportStudy(seed, persons, days, undefined, thresholds, policy, secondSeed);
       const url = URL.createObjectURL(new Blob([JSON.stringify(dataset)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
@@ -53,31 +83,39 @@ async function renderBenchmark() {
     };
   }
 
-  if (location.protocol !== 'file:') {
-    worker = new Worker('benchmark-worker.js');
-    worker.onmessage = ({ data }) => {
-      if (current !== request) return;
-      worker.terminate();
-      display(data);
-    };
-    worker.onerror = () => {
-      if (current === request) summary.textContent = 'Benchmark failed. Run it again to retry.';
-    };
-    worker.postMessage({ seed, persons, days, thresholds, secondSeed });
-    return;
+  function fail() {
+    if (current === request) summary.textContent = 'Benchmark failed. Run it again to retry.';
   }
 
-  // Local file URLs cannot load the worker. Yield between scenarios.
-  const runs = [[], []];
-  for (const [index, sourceSeed] of (secondSeed ? [seed, (seed + 1) >>> 0] : [seed]).entries()) {
-    const dataset = benchmark.generateStudy(sourceSeed, persons, days);
-    for (const entry of benchmark.studyResults(dataset, thresholds)) {
-      runs[index].push(entry);
-      await new Promise(resolve => setTimeout(resolve, 0));
-      if (current !== request) return;
+  try {
+    if (location.protocol !== 'file:') {
+      const active = worker = new Worker('benchmark-worker.js');
+      active.onmessage = ({ data }) => {
+        active.terminate();
+        if (current === request) display(data);
+      };
+      active.onerror = () => {
+        active.terminate();
+        fail();
+      };
+      active.postMessage({ seed, persons, days, thresholds, policy, secondSeed });
+      return;
     }
+
+    // Local file URLs cannot load the worker. Yield between scenarios.
+    const runs = [[], []];
+    for (const [index, sourceSeed] of (secondSeed ? [seed, (seed + 1) >>> 0] : [seed]).entries()) {
+      const dataset = benchmark.generateStudy(sourceSeed, persons, days);
+      for (const entry of benchmark.studyResults(dataset, thresholds, policy)) {
+        runs[index].push(entry);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (current !== request) return;
+      }
+    }
+    display({ primary: runs[0], secondary: runs[1] });
+  } catch {
+    fail();
   }
-  display({ primary: runs[0], secondary: runs[1] });
 }
 
 controls.addEventListener('submit', event => {

@@ -27,11 +27,11 @@ if (require.main === module) {
   } else if (values.results) {
     console.log(JSON.stringify(evaluateStudy(dataset), null, 2));
   } else if (values.format === 'csv') {
-    console.log('person,scenario,date,score,lat,wpm,pau,event_field,expect_abstain');
+    console.log('person,scenario,date,score,lat,wpm,pau,event_field,expect_abstain,expect');
     for (const { id, scenario, calls, events } of dataset) {
       for (const { date, score, lat, wpm, pau } of calls) {
         const event = events.find(({ start, end }) => start <= date && date <= end);
-        console.log([id, scenario, date, score, lat, wpm, pau, event?.field ?? '', event?.expectAbstain ?? ''].join(','));
+        console.log([id, scenario, date, score, lat, wpm, pau, event?.field ?? '', event?.expectAbstain ?? '', event?.expect ?? ''].join(','));
       }
     }
   } else {

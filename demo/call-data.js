@@ -23,6 +23,8 @@ function callId({ date, time }) {
   return time ? date + 'T' + time : date;
 }
 
+const callLabel = call => [call.date, call.time].filter(Boolean).join(' ');
+
 for (const call of CALL_HISTORY) call.id = callId(call);
 
 const DEMO_DATE = '2026-04-16';
@@ -104,7 +106,8 @@ function metricValues(calls, field) {
   return calls.filter(call => validCall(call) && validValue(call[field], field)).map(call => call[field]);
 }
 
-function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
+function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays = 3,
+  fields = Object.keys(TREND_RULES), quietStart = '', quietEnd = '' } = {}) {
   const ordered = calls.filter(validCall).sort((a, b) => callId(a).localeCompare(callId(b)));
   const counts = new Map();
   const timedDates = new Set();
@@ -114,7 +117,8 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
     if (call.time) timedDates.add(call.date);
   }
   const ambiguous = call => counts.get(callId(call)) > 1 || (!call.time && timedDates.has(call.date));
-  const rules = Object.entries(TREND_RULES);
+  const rules = Object.entries(TREND_RULES).filter(([field]) => fields.includes(field));
+  const lastAlert = new Map();
   const recent = Object.fromEntries(rules.map(([field]) => [field, []]));
   const reference = Object.fromEntries(rules.map(([field]) => [field, []]));
   function remember(windows, call) {
@@ -137,6 +141,10 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
       if (!ambiguous(previous)) remember(reference, previous);
     }
 
+    const inQuietHours = call.time && quietStart && quietEnd && quietStart !== quietEnd
+      && (quietStart < quietEnd ? call.time >= quietStart && call.time < quietEnd
+        : call.time >= quietStart || call.time < quietEnd);
+    const alertCutoff = daysBefore(call.date, refractoryDays);
     const metrics = rules.flatMap(([field, { floor, direction }]) => {
       const value = call[field];
       if (!validValue(value, field)) return [];
@@ -148,7 +156,12 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
       const change = Number((direction * (value - baseline)).toFixed(10));
       const flagged = change >= threshold;
       const near = change >= Number((threshold * 2 / 3).toFixed(10));
-      if (flagged || near) return [{ field, value, baseline, flagged, near }];
+      if (flagged || near) {
+        const alert = flagged && !inQuietHours
+          && (refractoryDays === 0 || !(lastAlert.get(field) > alertCutoff));
+        if (alert) lastAlert.set(field, call.date);
+        return [{ field, value, baseline, flagged: alert, near }];
+      }
 
       const older = reference[field].filter(record => record.date >= referenceCutoff).map(record => record[field]);
       const referenceBaseline = older.length >= 5 ? median(older) : baseline;
@@ -204,6 +217,6 @@ function findCall(id) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CALL_HISTORY, DEMO_DATE, METRICS, TREND_RULES, daysBefore, callsBetween,
+  module.exports = { CALL_HISTORY, DEMO_DATE, METRICS, TREND_RULES, daysBefore, callsBetween, validCall, callId, callLabel,
     periodCalls, previousPeriodCalls, metricValues, summarize, trendDips, trendSignals, trendDescription, findCall };
 }

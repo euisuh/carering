@@ -12,6 +12,9 @@
     label { display: grid; gap: .25rem; }
     input, button { font: inherit; padding: .4rem; }
     input { width: 7em; }
+    fieldset { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin: 0; }
+    fieldset label { display: flex; align-items: center; }
+    input[type=checkbox] { width: auto; }
     button { background: #1d4ed8; color: white; border: 1px solid #1d4ed8; padding-inline: 1rem; }
     .results { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
@@ -32,16 +35,33 @@
       <label>Days <input name="days" type="number" min="40" max="365" value="60" required></label>
       <label>Floor scale <input name="floorScale" type="number" min="0.25" max="3" step="0.25" value="1" required></label>
       <label>MAD multiplier <input name="madMultiplier" type="number" min="0" max="6" step="0.5" value="3" required></label>
+      <fieldset>
+        <legend>Family alert policy</legend>
+        <label>Cooldown (days) <input name="refractoryDays" type="number" min="0" max="30" value="7" required></label>
+        <label>Quiet hours start <input name="quietStart" type="time"></label>
+        <label>Quiet hours end <input name="quietEnd" type="time"></label>
+        <label><input name="fields" value="score" type="checkbox" checked> Emotion score</label>
+        <label><input name="fields" value="lat" type="checkbox" checked> Response latency</label>
+        <label><input name="fields" value="wpm" type="checkbox" checked> Speech rate</label>
+        <label><input name="fields" value="pau" type="checkbox" checked> Pauses</label>
+      </fieldset>
       <button type="submit">Run benchmark</button>
     </form>
+    <p>The Family policy row replays alerts with the tuned thresholds and the selected metrics. Set both quiet-hour times to suppress alerts during that interval.</p>
     <p><label style="display:inline"><input id="second-seed" type="checkbox" style="width:auto"> Show second seed</label>
       <button id="download" type="button" disabled>Download dataset JSON</button></p>
     <p id="summary" role="status"></p>
+    <details id="replay" hidden>
+      <summary>Inspect alerts and missed events by person</summary>
+      <label for="replay-person">Synthetic person</label>
+      <select id="replay-person"></select>
+      <ul id="replay-events" aria-live="polite"></ul>
+    </details>
     <div class="results" tabindex="0" role="region" aria-label="Benchmark results">
       <table>
         <caption>Results by scenario</caption>
         <thead>
-          <tr><th scope="col">Scenario</th><th scope="col">Detector</th><th scope="col">Event precision</th><th scope="col">Recall</th><th scope="col">False alerts</th><th scope="col">Repeat alerts</th><th scope="col">Total alerts</th><th scope="col">Alerts per detection</th><th scope="col">Mean delay (days)</th>
+          <tr><th scope="col">Scenario</th><th scope="col">Detector</th><th scope="col">Event precision</th><th scope="col">Alert recall</th><th scope="col">Watch recall</th><th scope="col">Missed alert events</th><th scope="col">False alerts</th><th scope="col">Repeat alerts</th><th scope="col">Total alerts</th><th scope="col">Alerts per detection</th><th scope="col">Mean delay (days)</th>
             <th scope="col">Abstained events</th><th id="second-seed-heading" scope="col" hidden>Second seed precision / recall</th></tr>
         </thead>
         <tbody id="results"></tbody>

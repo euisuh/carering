@@ -3,7 +3,7 @@ const latestCall = dashboardCalls.at(-1);
 const monthCalls = periodCalls('month');
 const weekCalls = periodCalls('week');
 document.getElementById('dashboard-latest').textContent = latestCall
-  ? latestCall.date + ' ' + latestCall.time + ' · ' + latestCall.dur : '기록 없음';
+  ? callLabel(latestCall) + ' · ' + latestCall.dur : '기록 없음';
 const badgeTones = { 정상: 'ok', 관심: 'watch', 주의: 'alert' };
 const dashboardStatus = document.getElementById('dashboard-status');
 dashboardStatus.textContent = latestCall?.status ?? '기록 없음';
@@ -22,7 +22,7 @@ for (const call of dashboardCalls.slice(-5).reverse()) {
   const row = document.createElement('div');
   row.className = 'call-row';
   const tone = badgeTones[call.status] ?? '';
-  for (const [className, value] of [['call-date', call.date + ' ' + call.time],
+  for (const [className, value] of [['call-date', callLabel(call)],
     ['call-dur', call.dur], ['call-score', call.score], ['call-status ' + tone, call.status]]) {
     const span = document.createElement('span');
     span.className = className;
