@@ -189,7 +189,7 @@ const params = new URLSearchParams(location.search);
 const call = findCall(params.get('id') ?? params.get('d') ?? '2026-04-13T10:24');
 const summary = document.getElementById('call-summary');
 if (call) {
-  document.getElementById('call-title').textContent = '김순자님 · ' + call.date + ' ' + call.time;
+  document.getElementById('call-title').textContent = '김순자님 · ' + callLabel(call);
   summary.textContent = '통화 완료 · ' + call.status;
   const metrics = document.getElementById('call-metrics');
   const values = [call.dur, call.lat + 's', call.wpm + ' WPM', call.score + '/100'];

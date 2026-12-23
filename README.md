@@ -83,7 +83,7 @@ The [interactive guardian demo](demo/app.html) shows home, analytics, and call h
 
 CareRing compares each call with the median of up to seven recent observations and uses median absolute deviation (MAD) to account for the person's usual variability. The score threshold is `max(6, 3 × MAD)`; response latency, speech rate, and pauses use the same calculation with their own thresholds and directions. On April 4, a score of 69 was eight points below the baseline of 77 and triggered a wellness flag.
 
-The seeded benchmark exports labeled call logs as JSON or CSV. On seed 7, median/MAD detects 20 of 21 events with **54.1% event precision**, 17 false alerts, and 11 repeat alerts. Compare median/MAD, CUSUM, and EWMA by scenario, with precision and recall on a second seed, in the [interactive benchmark playground](demo/benchmark.html). [Detector rules and benchmark results](docs/trend-detection.md).
+Across 20 synthetic seeds, median/MAD has **47.2% mean event precision** and **88.9% mean event recall** (95% bootstrap intervals of 44.8–49.5% and 86.3–91.6%). The benchmark CLI compares all three detectors and sweeps alert cooldowns to show missed events, alert volume, and detection delay. In the [interactive benchmark playground](demo/benchmark.html), compare scenarios, adjust a family alert policy, and export labeled call logs with replay settings. The CLI lists the versioned scenario library and exports CSV. [Detector rules and benchmark results](docs/trend-detection.md).
 
 ## Run locally
 
@@ -93,7 +93,9 @@ Open [index.html](index.html) in a browser or serve the repository with `python3
 npm ci
 npm test
 npm run links
-npm run benchmark -- --compare
+npm run benchmark -- --compare --seeds 20
+npm run benchmark -- --sweep-policy
+npm run benchmark -- --list-scenarios
 npx playwright-core install chromium
 npm run test:browser
 ```

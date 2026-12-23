@@ -1,6 +1,6 @@
 function renderChart(svgId, labelsId, calls, opts) {
   const svg = document.getElementById(svgId);
-  const points = calls.filter(call => Number.isFinite(call[opts.field]));
+  const points = calls.filter(call => validCall(call) && validValue(call[opts.field], opts.field));
   const values = points.map(call => call[opts.field]);
   const { average } = summarize(values);
   svg.setAttribute('role', 'img');
@@ -27,10 +27,11 @@ function renderChart(svgId, labelsId, calls, opts) {
   const maxVal = Math.max(maximum, opts.max ?? maximum + padding);
   const range  = maxVal - minVal || 1;
 
-  const first = Date.parse(points[0].date);
-  const elapsed = Date.parse(points.at(-1).date) - first || 1;
+  const timestamps = points.map(call => Date.parse(call.date + 'T' + (call.time ?? '00:00') + 'Z'));
+  const first = timestamps[0];
+  const elapsed = timestamps.at(-1) - first || 1;
   const pts = values.map((v, i) => ({
-    x: padLeft + ((Date.parse(points[i].date) - first) / elapsed) * cW,
+    x: padLeft + ((timestamps[i] - first) / elapsed) * cW,
     y: padTop  + (1 - (v - minVal) / range) * cH
   }));
 
@@ -69,7 +70,7 @@ function renderChart(svgId, labelsId, calls, opts) {
   labelsEl.style.position = 'relative';
   labelsEl.style.minHeight = '1.3em';
   let lastLabel = -Infinity;
-  points.forEach(({ date }, index) => {
+  points.forEach(({ date, time }, index) => {
     const x = pts[index].x / W * 100;
     const last = index === points.length - 1;
     if (!last && (x - lastLabel < 17 || (pts.at(-1).x - pts[index].x) / W * 100 < 17)) return;
@@ -78,7 +79,8 @@ function renderChart(svgId, labelsId, calls, opts) {
     span.style.position = 'absolute';
     span.style.left = x + '%';
     span.style.transform = index === 0 ? '' : last ? 'translateX(-100%)' : 'translateX(-50%)';
-    span.textContent = date.slice(5);
+    const sameDay = points[index - 1]?.date === date || points[index + 1]?.date === date;
+    span.textContent = sameDay && time ? date.slice(5) + ' ' + time : date.slice(5);
     labelsEl.append(span);
     lastLabel = x;
   });

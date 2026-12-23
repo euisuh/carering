@@ -7,8 +7,8 @@ document.getElementById('report-title').textContent = periodStart(period) + ' ~ 
 document.getElementById('report-count').textContent = '통화 기록 ' + reportCalls.length + '건';
 
 for (const [key, metric] of Object.entries(METRICS)) {
-  const { average, delta } = summarize(reportCalls.map(call => call[metric.field]),
-    previousCalls.map(call => call[metric.field]));
+  const { average, delta } = summarize(metricValues(reportCalls, metric.field),
+    metricValues(previousCalls, metric.field));
   const change = delta === null ? '이전 기간 기록 부족'
     : '이전 기간 평균 대비 ' + (delta > 0 ? '+' : '') + delta.toFixed(1) + metric.unit;
   const card = document.createElement('div');
@@ -23,7 +23,7 @@ for (const [key, metric] of Object.entries(METRICS)) {
     { ...metric, grid: 'var(--border)' });
 }
 
-const peak = weekly && reportCalls.reduce((best, call) => !best || call.score > best.score ? call : best, null);
+const peak = weekly && reportCalls.filter(call => validValue(call.score, 'score')).reduce((best, call) => !best || call.score > best.score ? call : best, null);
 document.getElementById('report-summary').textContent =
   (peak ? '최고 감정 점수 ' + peak.score + '점 (' + peak.date + '). ' : '')
   + trendDescription(reportCalls) + ' 일상 안부 확인을 위한 참고 정보입니다.';

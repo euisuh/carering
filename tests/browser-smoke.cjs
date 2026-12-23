@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { mkdir, mkdtemp, readFile, writeFile, rm } = require('node:fs/promises');
+const { createServer } = require('node:http');
 const { resolve, join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { pathToFileURL } = require('node:url');
@@ -54,6 +55,8 @@ test('demo pages render from file URLs without browser errors', async () => {
         { date: '2026-04-02', score: null },
         { date: '2026-04-03', score: 80 },
         { date: '2026-04-09', score: 75 },
+        { date: '2026-04-10', time: '25:00', score: 80 },
+        { date: '2026-04-11', score: 101 },
       ], METRICS.emotional);
       return [...document.querySelectorAll('#home-chart-labels span')]
         .map(span => [span.textContent, parseFloat(span.style.left)]);
@@ -85,6 +88,11 @@ test('demo pages render from file URLs without browser errors', async () => {
       'const CALL_HISTORY = ' + JSON.stringify(sameDay) + ';'));
     await page.goto(pathToFileURL(join(dir, 'app.html')).href);
     await page.locator('#nav-history').click();
+    assert.deepEqual(await page.locator('#home-chart-labels span').allTextContents(),
+      ['04-16 09:00', '04-16 18:00']);
+    const positions = await page.locator('#home-chart-labels span').evaluateAll(labels =>
+      labels.map(label => parseFloat(label.style.left)));
+    assert.deepEqual(positions, [2, 98]);
     await page.locator('#history-status').selectOption('기록 부족');
     assert.equal(await page.locator('#history-body .badge-blue').count(), 2);
     for (const { time, score } of sameDay) {
@@ -102,20 +110,54 @@ test('demo pages render from file URLs without browser errors', async () => {
     assert.equal(await page.locator('.undefined').count(), 0);
 
     await visit('benchmark.html');
+    await page.locator('#results tr').last().waitFor();
     const baseline = await content('#results tr:nth-child(1)');
-    assert.match(baseline, /54\.1%95\.2%17/);
-    assert.equal(await page.locator('#results tr').count(), 48);
-    assert.match(await content('#summary'), /Held-out seed 8/);
-    assert.match(await content('#results tr:nth-child(3)'), /CUSUM60\.0%57\.1%85979/);
-    assert.match(await content('#results tr:nth-child(4)'), /EWMA72\.4%100\.0%82756/);
-    const heldOut = page.locator('#results tr:nth-child(2) td:last-child');
-    const previousHeldOut = await heldOut.textContent();
+    assert.match(baseline, /47\.1%84\.2%50\.0%318/);
+    assert.equal(await page.locator('#results tr').count(), 75);
+    assert.match(await content('#summary'), /Seed 7/);
+    assert.equal(await page.locator('#second-seed-heading').isHidden(), true);
+    assert.match(await content('#results tr:nth-child(4)'), /CUSUM60\.0%47\.4%—106419/);
+    assert.match(await content('#results tr:nth-child(5)'), /EWMA57\.9%57\.9%—88423/);
+
+    await page.getByLabel('Show second seed').check();
+    await page.locator('#second-seed-heading').waitFor();
+    assert.match(await content('#summary'), /Second seed 8/);
+    const secondSeed = page.locator('#results tr:nth-child(2) td:last-child');
+    const previousSecondSeed = await secondSeed.textContent();
     await page.getByLabel('Floor scale').fill('0.5');
     await page.getByRole('button', { name: 'Run benchmark' }).click();
-    assert.equal(await content('#results tr:nth-child(1)'), baseline);
-    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /54\.1%95\.2%17/);
+    await page.locator('#second-seed-heading').waitFor();
+    assert.match(await content('#results tr:nth-child(1)'), /^All scenariosDefault47\.1%84\.2%50\.0%318/);
+    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /Tuned47\.1%84\.2%50\.0%318/);
+    assert.notEqual(await secondSeed.textContent(), previousSecondSeed);
 
-    assert.notEqual(await heldOut.textContent(), previousHeldOut);
+    await page.getByLabel('Quiet hours start').fill('09:00');
+    await page.getByLabel('Quiet hours end').fill('11:00');
+    await page.getByRole('button', { name: 'Run benchmark' }).click();
+    await page.locator('#second-seed-heading').waitFor();
+    assert.deepEqual((await page.locator('#results tr:nth-child(3) td').allTextContents()).slice(4, 8),
+      ['3', '132', '3', '151']);
+    await page.getByText('Inspect alerts and missed events by person').click();
+    await page.getByLabel('Synthetic person').selectOption('3');
+    assert.match(await content('#replay-events'), /→ .*11:00.*Emotion score/);
+    await page.getByLabel('Synthetic person').selectOption('12');
+    assert.match(await content('#replay-events'), /Missed · .* Emotion score/);
+    for (const metric of await page.locator('input[name="fields"]').all()) await metric.uncheck();
+    await page.getByRole('button', { name: 'Run benchmark' }).click();
+    assert.equal(await page.getByRole('alert').textContent(), 'Select at least one metric.');
+    assert.equal(await page.locator('#results tr').count(), 75);
+
+    const [exported] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download dataset JSON' }).click(),
+    ]);
+    const study = JSON.parse(await readFile(await exported.path(), 'utf8'));
+    assert.equal(study.schemaVersion, 2);
+    assert.equal(study.seed, 7);
+    assert.equal(study.series.length, 30);
+    assert.deepEqual(study.config.thresholds, { floorScale: 0.5, madMultiplier: 3 });
+    assert.equal(study.config.policy.quietStart, '09:00');
+    assert.equal(study.config.secondSeed, true);
 
     const screenshots = process.env.CARERING_SCREENSHOTS;
     if (screenshots) {
@@ -135,5 +177,38 @@ test('demo pages render from file URLs without browser errors', async () => {
   } finally {
     await browser.close();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('served benchmark runs in a Web Worker', async () => {
+  const server = createServer(async (request, response) => {
+    const file = /^\/([a-z-]+\.(?:js|html))$/.exec(request.url)?.[1];
+    try {
+      if (!file) throw new Error('Unknown fixture');
+      const body = await readFile(resolve('demo', file));
+      response.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : 'text/html');
+      response.end(body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CARERING_CHROME });
+    const page = await browser.newPage();
+    const worker = page.waitForEvent('worker');
+    await page.goto('http://127.0.0.1:' + server.address().port + '/benchmark.html');
+    assert.match((await worker).url(), /benchmark-worker\.js$/);
+    await page.locator('#results tr').last().waitFor();
+    assert.equal(await page.locator('#results tr').count(), 75);
+    await page.getByLabel('People').fill('100');
+    await page.getByLabel('Days', { exact: true }).fill('365');
+    await page.getByRole('button', { name: 'Run benchmark' }).click();
+    await page.locator('#results tr').last().waitFor();
+    assert.match(await page.locator('#summary').textContent(), /100 people · 365 days/);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
   }
 });
