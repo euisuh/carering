@@ -10,7 +10,7 @@ dashboardStatus.textContent = latestCall?.status ?? '기록 없음';
 if (badgeTones[latestCall?.status]) dashboardStatus.classList.add(badgeTones[latestCall.status]);
 document.getElementById('dashboard-count').textContent = monthCalls.length + '건';
 for (const { field, unit } of [METRICS.latency, METRICS.speech, METRICS.emotional]) {
-  const { average } = summarize(weekCalls.map(call => call[field]));
+  const { average } = summarize(metricValues(weekCalls, field));
   document.getElementById('dashboard-' + field).textContent = average === null ? '—' : average.toFixed(1) + unit;
 }
 renderChart('dashboard-chart', 'dashboard-labels',

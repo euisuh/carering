@@ -41,7 +41,7 @@ function daysBefore(date, days) {
 }
 
 function callsBetween(calls, start, end) {
-  return calls.filter(call => call.date >= start && call.date <= end)
+  return calls.filter(call => validCall(call) && call.date >= start && call.date <= end)
     .sort((a, b) => callId(a).localeCompare(callId(b)));
 }
 
@@ -94,6 +94,16 @@ function validCall(call) {
     && (call.time == null || (typeof call.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(call.time)));
 }
 
+function validValue(value, field) {
+  return Number.isFinite(value) && value >= 0
+    && (field !== 'score' || value <= 100)
+    && (field !== 'pau' || Number.isInteger(value));
+}
+
+function metricValues(calls, field) {
+  return calls.filter(call => validCall(call) && validValue(call[field], field)).map(call => call[field]);
+}
+
 function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
   const ordered = calls.filter(validCall).sort((a, b) => callId(a).localeCompare(callId(b)));
   const counts = new Map();
@@ -104,10 +114,6 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3 } = {}) {
     if (call.time) timedDates.add(call.date);
   }
   const ambiguous = call => counts.get(callId(call)) > 1 || (!call.time && timedDates.has(call.date));
-  const validValue = (value, field) => Number.isFinite(value) && value >= 0
-    && (field !== 'score' || value <= 100)
-    && (field !== 'pau' || Number.isInteger(value));
-
   const rules = Object.entries(TREND_RULES);
   const recent = Object.fromEntries(rules.map(([field]) => [field, []]));
   const reference = Object.fromEntries(rules.map(([field]) => [field, []]));
@@ -199,5 +205,5 @@ function findCall(id) {
 
 if (typeof module !== 'undefined') {
   module.exports = { CALL_HISTORY, DEMO_DATE, METRICS, TREND_RULES, daysBefore, callsBetween,
-    periodCalls, previousPeriodCalls, summarize, trendDips, trendSignals, trendDescription, findCall };
+    periodCalls, previousPeriodCalls, metricValues, summarize, trendDips, trendSignals, trendDescription, findCall };
 }

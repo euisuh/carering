@@ -34,31 +34,40 @@ In Node, `require('./demo/call-data.js').trendDips(calls, { includeMetrics: true
 
 ## Reproduce the benchmark
 
-Open the [benchmark playground](../demo/benchmark.html) to compare the default and tuned median/MAD rules with CUSUM and EWMA by scenario. The held-out column reports precision and recall on seed + 1 (wrapping to 0 after the maximum seed). Keep that seed out of threshold selection when using it for validation.
+Open the [benchmark playground](../demo/benchmark.html) to compare the default and tuned median/MAD rules with CUSUM and EWMA by scenario. Select **Show second seed** to see precision and recall on seed + 1 (wrapping to 0 after the maximum seed). This estimates variation across draws from the same scenario family.
 
 ```sh
 node scripts/generate-benchmark.cjs --results
 node scripts/generate-benchmark.cjs --compare
-node scripts/generate-benchmark.cjs --persons 50 --days 180 --seed 7 > calls.json
+node scripts/generate-benchmark.cjs --dataset --persons 50 --days 180 --seed 7 > calls.json
 node scripts/generate-benchmark.cjs --persons 50 --days 180 --seed 7 --format csv > calls.csv
 node --test tests/analytics.test.cjs
 ```
 
-The generator cycles through stable, isolated-dip, two-dip, noisy, gradual decline, sustained decline, weekday variation, long gap, and three voice-only scenarios. Each synthetic person has an ID, a scenario, call records, and inclusive event intervals with the affected field. The CSV flattens the records and places that field in `event_field` on labeled dates. A severe score after the long gap is labeled `expectAbstain: true` (CSV `expect_abstain`). It falls within the first five calls with insufficient history after the gap. The no-argument command keeps the original two exact-match fixtures.
+The generator cycles through stable, isolated-dip, two-dip, noisy, gradual decline, sustained decline, weekday variation, long gap, and three voice-only scenarios. The seed controls each person’s baselines, event onset, duration, magnitude and gap length. Daily noise varies across all four metrics. Some score dips also raise latency, and the second dip in each two-dip scenario is roughly 80% of the score floor. The noisy scenario widens the noise ranges.
+
+The playground download and CLI `--dataset` flag export schema version 1 as JSON. The top-level object contains `schemaVersion`, `seed`, `persons`, `days` (calendar days per person), and `series`. Each entry in `series` has an `id`, a `scenario`, `calls`, and `events` with inclusive ISO `start` and `end` dates and an affected `field`. The existing `--study` flag exports the series array directly. The CSV flattens the records and places that field in `event_field` on labeled dates. A severe score after the long gap is labeled `expectAbstain: true` (CSV `expect_abstain`). It falls within the first five calls with insufficient history after the gap. The no-argument command keeps the original two exact-match fixtures.
 
 Default results for seed 7, 30 people, and 60 calendar days per person
 
 | Measure | Rolling median/MAD | CUSUM | EWMA |
 |---|---:|---:|---:|
-| Event precision | 54.1% | 60.0% | 72.4% |
-| Event recall | 95.2% (20 of 21) | 57.1% (12 of 21) | 100.0% (21 of 21) |
+| Event precision | 36.8% | 57.1% | 57.9% |
+| Event recall | 66.7% (14 of 21) | 38.1% (8 of 21) | 52.4% (11 of 21) |
 | Events in abstention | 3 of 3 | 3 of 3 | 3 of 3 |
-| False alerts | 17 | 8 | 8 |
-| Repeat alerts | 11 | 59 | 27 |
-| Total alerts | 48 | 79 | 56 |
-| False alerts per 100 unlabeled calls | 1.09 | 0.51 | 0.51 |
-| Mean delay among detected events | 0.60 days | 2.58 days | 1.10 days |
+| False alerts | 24 | 6 | 8 |
+| Repeat alerts | 8 | 41 | 22 |
+| Total alerts | 46 | 55 | 41 |
+| Alerts per detected event | 3.29 | 6.88 | 3.73 |
+| False alerts per 100 unlabeled calls | 1.47 | 0.37 | 0.49 |
+| Mean delay among detected events | 1.36 days | 2.25 days | 1.82 days |
 
 An alert matches when its date and a flagged field overlap a labeled event. The first match credits one event and contributes its delay. Precision divides credited events by credited events plus false alerts. Repeat matches are counted in alert burden alongside first matches and false alerts. Recall divides credited events by all detection events. The three post-gap events have a separate abstention check that expects an insufficient-records badge.
 
-CUSUM and EWMA use adverse changes from the same rolling median in units of each metric's floor. Per metric, CUSUM adds the change minus 0.5, clips at zero, and flags at 1.5. EWMA weights the current change at 0.4 and the previous EWMA at 0.6, and flags at 0.65. Both start from zero and reset a metric's state when it lacks enough evidence. The comparator thresholds illustrate trade-offs on the synthetic histories. They have no clinical or population-level interpretation.
+CUSUM and EWMA use adverse changes from the same rolling median in units of each metric's floor. Per metric, CUSUM adds the change minus 0.5, clips at zero, and flags at 1.5. EWMA weights the current change at 0.4 and the previous EWMA at 0.6, and flags at 0.65. Both start from zero and keep each metric’s state across missing values for up to 14 days after its last update. The comparator thresholds illustrate trade-offs on the synthetic histories. They have no clinical or population-level interpretation.
+
+On this seed, median/MAD detects more events, detects them sooner on average, and issues fewer repeat alerts. EWMA issues fewer false alerts and fewer alerts overall. Alerts per detected event includes repeats and false alerts in its numerator.
+
+### Compare your own detector
+
+In Node, pass your detector as the third argument to `evaluateStudy(dataset.series, undefined, detector)` from [benchmark-data.js](../demo/benchmark-data.js). The evaluator passes one person's calls at a time. Return chronological signals with a `date`, a `status` (`주의` for an alert or `기록 부족` for abstention), and `metrics` entries containing `field` and `flagged`. Match the seed, person count and day count when sharing results so others can reproduce the comparison.

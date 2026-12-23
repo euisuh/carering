@@ -1,5 +1,5 @@
 const { parseArgs } = require('node:util');
-const { generateBenchmark, generateStudy, evaluateStudy, comparisonDetectors } = require('../demo/benchmark-data.js');
+const { generateBenchmark, generateStudy, evaluateStudy, exportStudy, comparisonDetectors } = require('../demo/benchmark-data.js');
 
 if (require.main === module) {
   const { values } = parseArgs({ options: {
@@ -8,6 +8,7 @@ if (require.main === module) {
     days: { type: 'string' },
     format: { type: 'string', default: 'json' },
     study: { type: 'boolean' },
+    dataset: { type: 'boolean' },
     results: { type: 'boolean' },
     compare: { type: 'boolean' },
   } });
@@ -16,7 +17,7 @@ if (require.main === module) {
     || persons < 1 || persons > 1000 || days < 40 || days > 365 || !['json', 'csv'].includes(values.format)) {
     throw new RangeError('Use seed 0–4294967295, 1–1000 persons, 40–365 days, and format json or csv.');
   }
-  const study = values.study || values.results || values.compare || values.format === 'csv'
+  const study = values.dataset || values.study || values.results || values.compare || values.format === 'csv'
     || [values.seed, values.persons, values.days].some(value => value !== undefined);
   const dataset = study ? generateStudy(seed, persons, days) : generateBenchmark();
   if (values.compare) {
@@ -34,8 +35,8 @@ if (require.main === module) {
       }
     }
   } else {
-    console.log(JSON.stringify(dataset, null, 2));
+    console.log(JSON.stringify(values.dataset ? exportStudy(seed, persons, days, dataset) : dataset, null, 2));
   }
 }
 
-module.exports = { generateBenchmark, generateStudy, evaluateStudy };
+module.exports = { generateBenchmark, generateStudy, evaluateStudy, exportStudy };

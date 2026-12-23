@@ -1,10 +1,10 @@
 const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
-const { Script } = require('node:vm');
+const { Script, createContext, runInContext } = require('node:vm');
 const { test } = require('node:test');
 const { CALL_HISTORY, DEMO_DATE, METRICS, daysBefore, callsBetween,
-  periodCalls, summarize, trendDips, trendSignals, trendDescription, findCall } = require('../demo/call-data.js');
+  periodCalls, metricValues, summarize, trendDips, trendSignals, trendDescription, findCall } = require('../demo/call-data.js');
 const { generateBenchmark } = require('../scripts/generate-benchmark.cjs');
 
 test('week plots Monday through snapshot day with the recorded values', () => {
@@ -47,6 +47,7 @@ test('rolling baseline flags the April dip without using future observations', (
 test('synthetic benchmark matches its labeled stable and isolated-dip cases', () => {
   for (const { calls, expectedDipDates } of generateBenchmark()) {
     assert.deepEqual(trendDips(calls).map(flag => flag.date), expectedDipDates);
+    assert.deepEqual(calls.map(call => call.status), trendSignals(calls).map(signal => signal.status));
   }
 });
 
@@ -114,9 +115,10 @@ test('default benchmark output matches the published study', () => {
   const data = generateStudy();
   const defaults = evaluateStudy(data);
   assert.deepEqual(defaults, {
-    persons: 30, expectedEvents: 21, detectedEvents: 20, expectedAbstentions: 3, eventsInAbstention: 3,
-    falseAlerts: 17, repeatAlerts: 11, totalAlerts: 48, precision: 20 / 37, recall: 20 / 21,
-    falseAlertsPer100NegativeCalls: 1.0918432883750804, meanDelayDays: 0.6,
+    persons: 30, expectedEvents: 21, detectedEvents: 14, expectedAbstentions: 3, eventsInAbstention: 3,
+    falseAlerts: 24, repeatAlerts: 8, totalAlerts: 46, precision: 14 / 38, recall: 14 / 21,
+    falseAlertsPer100NegativeCalls: 100 * 24 / 1632, meanDelayDays: 19 / 14,
+    alertsPerDetectedEvent: 46 / 14,
   });
   const sensitive = evaluateStudy(data, { floorScale: 0.5, madMultiplier: 2 });
   assert.ok(sensitive.falseAlerts > defaults.falseAlerts);
@@ -194,10 +196,113 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
   const results = run('--compare');
   assert.deepEqual(Object.entries(results).map(([name, result]) =>
     [name, result.detectedEvents, result.falseAlerts, result.repeatAlerts, result.totalAlerts]), [
-    ['Median/MAD', 20, 17, 11, 48], ['CUSUM', 12, 8, 59, 79], ['EWMA', 21, 8, 27, 56],
+    ['Median/MAD', 14, 24, 8, 46], ['CUSUM', 8, 6, 41, 55], ['EWMA', 11, 8, 22, 41],
   ]);
+  const published = readFileSync('docs/trend-detection.md', 'utf8');
+  const table = [
+    ['Event precision', r => (100 * r.precision).toFixed(1) + '%'],
+    ['Event recall', r => `${(100 * r.recall).toFixed(1)}% (${r.detectedEvents} of ${r.expectedEvents})`],
+    ['Events in abstention', r => `${r.eventsInAbstention} of ${r.expectedAbstentions}`],
+    ['False alerts', r => r.falseAlerts],
+    ['Repeat alerts', r => r.repeatAlerts],
+    ['Total alerts', r => r.totalAlerts],
+    ['Alerts per detected event', r => r.alertsPerDetectedEvent.toFixed(2)],
+    ['False alerts per 100 unlabeled calls', r => r.falseAlertsPer100NegativeCalls.toFixed(2)],
+    ['Mean delay among detected events', r => r.meanDelayDays.toFixed(2) + ' days'],
+  ];
+  for (const [label, format] of table) {
+    assert.ok(published.includes('| ' + [label, ...Object.values(results).map(format)].join(' | ') + ' |'), label);
+  }
+  const defaults = results['Median/MAD'];
+  assert.ok(readFileSync('README.md', 'utf8').includes(
+    `detects ${defaults.detectedEvents} of ${defaults.expectedEvents} events with **${(100 * defaults.precision).toFixed(1)}% event precision**, ${defaults.falseAlerts} false alerts, and ${defaults.repeatAlerts} repeat alerts`));
+  assert.deepEqual(run('--dataset', '--persons', '2', '--days', '40'),
+    { schemaVersion: 1, seed: 7, persons: 2, days: 40, series: calls });
   for (const result of Object.values(results)) {
     assert.equal(result.eventsInAbstention, 3);
     assert.ok(result.meanDelayDays >= 0);
   }
+});
+
+test('study seeds vary voice features, event timing, duration and gaps', () => {
+  const { generateStudy, evaluateStudy } = require('../demo/benchmark-data.js');
+  const byScenario = seed => Object.fromEntries(generateStudy(seed, 11, 60).map(series => [series.scenario, series]));
+  const one = byScenario(7);
+  const two = byScenario(8);
+  const duration = ({ start, end }) => Date.parse(end) - Date.parse(start);
+  assert.notEqual(duration(one.sustained.events[0]), duration(two.sustained.events[0]));
+  assert.notEqual(one.gap.calls.length, two.gap.calls.length);
+  const voice = ['latency', 'speech', 'pauses'];
+  for (const scenario of voice) {
+    const a = one[scenario];
+    const b = two[scenario];
+    const { field } = a.events[0];
+    const before = ({ calls, events }) => calls.filter(call => call.date < events[0].start);
+    const values = series => before(series).map(call => call[field]);
+    const shift = series => series.calls.find(call => call.date === series.events[0].start)[field]
+      - summarize(values(series)).average;
+    assert.ok(new Set(values(a)).size > 1, field);
+    assert.notEqual(summarize(values(a)).average, summarize(values(b)).average, field);
+    assert.notEqual(shift(a), shift(b), field);
+  }
+  assert.ok(voice.some(scenario => one[scenario].events[0].start !== two[scenario].events[0].start));
+  assert.equal(evaluateStudy([one['two-dips']]).recall, 0.5);
+  assert.ok(evaluateStudy(voice.map(scenario => one[scenario])).recall < 1);
+});
+
+test('grouped benchmark sums raw counts and supports contributed detectors', () => {
+  const { generateStudy, evaluateStudy, studyResults, comparisonDetectors } = require('../demo/benchmark-data.js');
+  const data = generateStudy(7, 13, 60);
+  const thresholds = { floorScale: 0.5, madMultiplier: 2 };
+  const groups = [...studyResults(data, thresholds)];
+  for (const [name, actual] of groups) {
+    const series = name === 'All scenarios' ? data : data.filter(person => person.scenario === name);
+    assert.deepEqual(actual, [evaluateStudy(series), evaluateStudy(series, thresholds),
+      ...comparisonDetectors.map(detector => evaluateStudy(series, undefined, detector))]);
+  }
+  assert.deepEqual(evaluateStudy(data, undefined, trendSignals), evaluateStudy(data));
+  assert.equal(evaluateStudy(data, undefined, () => []).recall, 0);
+});
+
+test('period summaries reject invalid timestamps and skip invalid metrics independently', () => {
+  const calls = periodCalls('week', [
+    { date: DEMO_DATE, time: '09:00', score: 75, pau: 2.5 },
+    { date: DEMO_DATE, time: '25:00', score: 101, lat: 10 },
+    { date: DEMO_DATE, time: '14:00', score: 101, lat: 2, pau: 3 },
+    { date: DEMO_DATE, score: -1, lat: -1, wpm: Infinity },
+    null,
+  ]);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(metricValues(calls, 'score'), [75]);
+  assert.deepEqual(metricValues(calls, 'lat'), [2]);
+  assert.deepEqual(metricValues(calls, 'pau'), [3]);
+  assert.deepEqual(metricValues(calls, 'wpm'), []);
+});
+
+test('benchmark worker computes both seed summaries from local scripts', () => {
+  let response;
+  const scope = createContext({
+    importScripts: (...files) => files.forEach(file => runInContext(readFileSync('demo/' + file, 'utf8'), scope)),
+    self: { postMessage: data => { response = JSON.parse(JSON.stringify(data)); } },
+  });
+  runInContext(readFileSync('demo/benchmark-worker.js', 'utf8'), scope);
+  const { generateStudy, studyResults } = require('../demo/benchmark-data.js');
+  const thresholds = { floorScale: 0.5, madMultiplier: 2 };
+  scope.self.onmessage({ data: { seed: 0xffffffff, persons: 11, days: 40, thresholds, secondSeed: true } });
+  assert.deepEqual(response.primary, [...studyResults(generateStudy(0xffffffff, 11, 40), thresholds)]);
+  assert.deepEqual(response.secondary, [...studyResults(generateStudy(0, 11, 40), thresholds)]);
+});
+
+test('CUSUM keeps metric state across a missing value and resets after a long gap', () => {
+  const { evaluateStudy } = require('../demo/benchmark-data.js');
+  const at = day => daysBefore('2026-05-01', -day);
+  const call = (day, lat) => ({ date: at(day), lat, score: 75 });
+  const calls = [...Array.from({ length: 5 }, (_, day) => call(day, 1)),
+    call(5, 2.2), call(6, null), call(7, 1.4),
+    ...Array.from({ length: 5 }, (_, day) => call(day + 25, 1)), call(30, 1.4)];
+  const events = [7, 30].map(day => ({ start: at(day), end: at(day), field: 'lat' }));
+  const result = evaluateStudy([{ calls, events }], undefined, 'CUSUM');
+  assert.equal(result.detectedEvents, 1);
+  assert.equal(result.falseAlerts, 1);
+  assert.equal(result.totalAlerts, 2);
 });
