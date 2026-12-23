@@ -1,5 +1,5 @@
 const { parseArgs } = require('node:util');
-const { generateBenchmark, generateStudy, evaluateStudy, exportStudy, comparisonDetectors } = require('../demo/benchmark-data.js');
+const { generateBenchmark, generateStudy, evaluateStudy, exportStudy, scenarioLibrary, comparisonDetectors } = require('../demo/benchmark-data.js');
 
 function compareStudy(dataset) {
   return Object.fromEntries([
@@ -62,8 +62,13 @@ if (require.main === module) {
     results: { type: 'boolean' },
     compare: { type: 'boolean' },
     seeds: { type: 'string' },
+    'list-scenarios': { type: 'boolean' },
     'sweep-policy': { type: 'boolean' },
   } });
+  if (values['list-scenarios']) {
+    console.log(JSON.stringify(scenarioLibrary, null, 2));
+    return;
+  }
   const sweepPolicy = values['sweep-policy'];
   const multiSeed = values.seeds !== undefined || sweepPolicy;
   const [seed, persons, days, seeds] =

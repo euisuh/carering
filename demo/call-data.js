@@ -134,7 +134,8 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays
   let referenceIndex = 0;
   return ordered.map(call => {
     const id = callId(call);
-    if (ambiguous(call)) return { id, date: call.date, metrics: [], status: '기록 부족' };
+    if (ambiguous(call)) return { id, date: call.date, metrics: [], severity: 'insufficient',
+      notify: false, deliverAt: null, status: '기록 부족' };
     const cutoff = daysBefore(call.date, 14);
     const referenceCutoff = daysBefore(call.date, 42);
     while (referenceIndex < ordered.length && ordered[referenceIndex].date < cutoff) {
@@ -145,7 +146,11 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays
     const inQuietHours = call.time && quietStart && quietEnd && quietStart !== quietEnd
       && (quietStart < quietEnd ? call.time >= quietStart && call.time < quietEnd
         : call.time >= quietStart || call.time < quietEnd);
-    const alertCutoff = daysBefore(call.date, refractoryDays);
+    const deliveryDate = inQuietHours && quietStart > quietEnd && call.time >= quietStart
+      ? daysBefore(call.date, -1) : call.date;
+    const deliveryTime = inQuietHours ? quietEnd : call.time;
+    const scheduled = callId({ date: deliveryDate, time: deliveryTime });
+    const alertCutoff = daysBefore(deliveryDate, refractoryDays);
     const metrics = rules.flatMap(([field, { floor, direction }]) => {
       const value = call[field];
       if (!validValue(value, field)) return [];
@@ -157,25 +162,25 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays
       const change = Number((direction * (value - baseline)).toFixed(10));
       const flagged = change >= threshold;
       const near = change >= Number((threshold * 2 / 3).toFixed(10));
-      if (flagged || near) {
-        const alert = flagged && !inQuietHours
-          && (refractoryDays === 0 || !(lastAlert.get(field) > alertCutoff));
-        if (alert) lastAlert.set(field, call.date);
-        return [{ field, value, baseline, flagged: alert, near }];
-      }
+      const notify = flagged && (refractoryDays === 0 || !(lastAlert.get(field) > alertCutoff));
+      if (notify) lastAlert.set(field, deliveryDate);
+      const evidence = { field, value, baseline, flagged, near, notify };
+      if (flagged || near) return [evidence];
 
       const older = reference[field].filter(record => record.date >= referenceCutoff).map(record => record[field]);
       const referenceBaseline = older.length >= 5 ? median(older) : baseline;
       const drift = Number((direction * (value - referenceBaseline)).toFixed(10));
       if (older.length >= 5 && drift >= Number((floor * floorScale).toFixed(10))) {
-        return [{ field, value, baseline, flagged, near: true, referenceBaseline }];
+        return [{ ...evidence, near: true, referenceBaseline }];
       }
-      return [{ field, value, baseline, flagged, near }];
+      return [evidence];
     });
     remember(recent, call);
-    const status = metrics.some(metric => metric.flagged) ? '주의'
-      : metrics.some(metric => metric.near) ? '관심' : metrics.length ? '정상' : '기록 부족';
-    return { id, date: call.date, metrics, status };
+    const severity = metrics.some(metric => metric.flagged) ? 'flagged'
+      : metrics.some(metric => metric.near) ? 'near' : metrics.length ? 'normal' : 'insufficient';
+    const status = { flagged: '주의', near: '관심', normal: '정상', insufficient: '기록 부족' }[severity];
+    const notify = metrics.some(metric => metric.notify);
+    return { id, date: call.date, metrics, severity, notify, deliverAt: notify ? scheduled : null, status };
   });
 }
 

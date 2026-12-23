@@ -60,8 +60,9 @@ async function renderBenchmark() {
       const { alerts, missed } = benchmark.replayPolicy(series, thresholds, policy);
       const names = { score: 'Emotion score', lat: 'Response latency', wpm: 'Speech rate', pau: 'Pauses' };
       const items = [
-        ...alerts.map(signal => 'Alert · ' + signal.id.replace('T', ' ') + ' · '
-          + signal.metrics.filter(metric => metric.flagged).map(metric => names[metric.field]).join(', ')),
+        ...alerts.map(signal => 'Alert · ' + signal.id.replace('T', ' ')
+          + (signal.deliverAt === signal.id ? '' : ' → ' + signal.deliverAt.replace('T', ' '))
+          + ' · ' + signal.metrics.filter(metric => metric.notify).map(metric => names[metric.field]).join(', ')),
         ...missed.map(event => 'Missed · ' + event.start + (event.end === event.start ? '' : ' to ' + event.end)
           + ' · ' + names[event.field]),
       ];
@@ -95,7 +96,11 @@ async function renderBenchmark() {
       const active = worker = new Worker('benchmark-worker.js');
       active.onmessage = ({ data }) => {
         active.terminate();
-        if (current === request) display(data);
+        try {
+          if (current === request) display(data);
+        } catch {
+          fail();
+        }
       };
       active.onerror = () => {
         active.terminate();

@@ -105,7 +105,7 @@ test('seeded study reproduces labeled gaps, drift and voice-only events', () => 
   const voice = data.find(series => series.scenario === 'latency');
   assert.equal(trendDips(voice.calls, { includeMetrics: true })[0].metrics[0].field, 'lat');
   const results = evaluateStudy(data);
-  assert.equal(results.expectedEvents, 18);
+  assert.equal(results.expectedEvents, 19);
   assert.ok(results.detectedEvents > 0 && results.meanDelayDays >= 0);
   assert.ok(results.precision > 0 && results.precision <= 1);
 });
@@ -115,11 +115,11 @@ test('default benchmark output matches the published study', () => {
   const data = generateStudy();
   const defaults = evaluateStudy(data);
   assert.deepEqual(defaults, {
-    persons: 30, expectedEvents: 18, detectedEvents: 14, expectedAbstentions: 3, eventsInAbstention: 3,
-    falseAlerts: 23, repeatAlerts: 2, totalAlerts: 39, precision: 14 / 37, recall: 14 / 18,
-    watchAlerts: 0, expectedWatchEvents: 3, detectedWatchEvents: 2, watchRecall: 2 / 3, missedEvents: 4,
-    falseAlertsPer100NegativeCalls: 100 * 23 / 1632, meanDelayDays: 19 / 14,
-    alertsPerDetectedEvent: 39 / 14,
+    persons: 30, expectedEvents: 19, detectedEvents: 16, expectedAbstentions: 2, eventsInAbstention: 2,
+    falseAlerts: 18, repeatAlerts: 2, totalAlerts: 37, precision: 16 / 34, recall: 16 / 19,
+    watchAlerts: 1, expectedWatchEvents: 2, detectedWatchEvents: 1, watchRecall: 1 / 2, missedEvents: 3,
+    falseAlertsPer100NegativeCalls: 100 * 18 / 1650, meanDelayDays: 8 / 16,
+    alertsPerDetectedEvent: 37 / 16,
   });
   const sensitive = evaluateStudy(data, { floorScale: 0.5, madMultiplier: 2 });
   assert.ok(sensitive.falseAlerts > defaults.falseAlerts);
@@ -197,7 +197,7 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
   const results = run('--compare');
   assert.deepEqual(Object.entries(results).map(([name, result]) =>
     [name, result.detectedEvents, result.falseAlerts, result.repeatAlerts, result.totalAlerts]), [
-    ['Median/MAD', 14, 23, 2, 39], ['CUSUM', 8, 4, 6, 18], ['EWMA', 11, 6, 9, 26],
+    ['Median/MAD', 16, 18, 2, 37], ['CUSUM', 9, 6, 4, 19], ['EWMA', 11, 8, 4, 23],
   ]);
   const published = readFileSync('docs/trend-detection.md', 'utf8');
   const table = [
@@ -222,7 +222,7 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
         detectors: { CUSUM: { k: 0.5, h: 1.5 }, EWMA: { λ: 0.4, h: 0.65 } },
         policy: { refractoryDays: 7 }, secondSeed: false } });
   for (const result of Object.values(results)) {
-    assert.equal(result.eventsInAbstention, 3);
+    assert.equal(result.eventsInAbstention, 2);
     assert.ok(result.meanDelayDays >= 0);
   }
   assert.equal(results.CUSUM.watchRecall, null);
@@ -240,7 +240,7 @@ test('multi-seed benchmark reproduces the published means, spread and bootstrap 
   assert.deepEqual(run(), study);
   const { seed, seeds, persons, days, detectors } = study;
   assert.deepEqual([seed, seeds, persons, days], [0, 20, 30, 60]);
-  const expected = { 'Median/MAD': [0.404, 0.850], CUSUM: [0.658, 0.422], EWMA: [0.641, 0.597] };
+  const expected = { 'Median/MAD': [0.472, 0.889], CUSUM: [0.603, 0.424], EWMA: [0.573, 0.597] };
   const published = readFileSync('docs/trend-detection.md', 'utf8');
   const percent = n => (100 * n).toFixed(1) + '%';
   for (const [name, result] of Object.entries(detectors)) {
@@ -263,10 +263,11 @@ test('policy sweep scores cooldowns on the same seed range and reports efficient
   const sweep = JSON.parse(execFileSync(process.execPath, ['scripts/generate-benchmark.cjs', '--sweep-policy']));
   assert.deepEqual([sweep.seed, sweep.seeds, sweep.persons, sweep.days], [0, 20, 30, 60]);
   assert.deepEqual(Object.keys(sweep.cooldowns), ['0', '3', '7', '14']);
-  assert.deepEqual(sweep.efficientCooldowns, [14]);
-  assert.equal(sweep.cooldowns[0].totalAlerts.mean, 54.2);
-  assert.equal(sweep.cooldowns[14].totalAlerts.mean, 31.2);
-  assert.equal(sweep.cooldowns[14].missedEvents.mean, sweep.cooldowns[0].missedEvents.mean);
+  assert.deepEqual(sweep.efficientCooldowns, [3, 7, 14]);
+  assert.equal(sweep.cooldowns[0].totalAlerts.mean, 50);
+  assert.equal(sweep.cooldowns[14].totalAlerts.mean, 27.25);
+  assert.equal(sweep.cooldowns[0].missedEvents.mean, 2.1);
+  assert.equal(sweep.cooldowns[14].missedEvents.mean, 6.1);
   assert.ok(sweep.cooldowns[14].meanDelayDays.mean > 0);
 });
 
@@ -371,7 +372,7 @@ test('CUSUM and EWMA restart at zero after each metric alert', () => {
   }
 });
 
-test('seeded schedules allow partial quiet-hour suppression', () => {
+test('seeded schedules allow partial quiet-hour deferral', () => {
   const { generateStudy, evaluateStudy } = require('../demo/benchmark-data.js');
   const data = generateStudy();
   assert.deepEqual(data, generateStudy(7));
@@ -380,12 +381,13 @@ test('seeded schedules allow partial quiet-hour suppression', () => {
   const options = { refractoryDays: 0 };
   const unrestricted = evaluateStudy(data, options);
   const restricted = evaluateStudy(data, { ...options, quietStart: '09:00', quietEnd: '11:00' });
-  assert.ok(restricted.totalAlerts > 0 && restricted.totalAlerts < unrestricted.totalAlerts);
-  assert.ok(restricted.detectedEvents > 0 && restricted.detectedEvents < unrestricted.detectedEvents);
+  assert.equal(restricted.totalAlerts, unrestricted.totalAlerts);
+  assert.equal(restricted.detectedEvents, unrestricted.detectedEvents);
+  assert.ok(restricted.meanDelayDays > unrestricted.meanDelayDays);
   assert.throws(() => evaluateStudy(data, { fields: [] }), /Select at least one metric/);
 });
 
-test('family policy suppresses repeats per metric and quiet hours do not start cooldown', () => {
+test('family policy defers alerts and applies cooldown per metric without changing severity', () => {
   const at = day => daysBefore('2026-05-01', -day);
   const calls = Array.from({ length: 5 }, (_, day) => ({ date: at(day), score: 80, lat: 1 }));
   calls.push({ date: at(5), time: '22:00', score: 60, lat: 1 },
@@ -393,19 +395,30 @@ test('family policy suppresses repeats per metric and quiet hours do not start c
     { date: at(7), score: 60, lat: 2 },
     { date: at(9), score: 50, lat: 1 });
   const tail = options => trendSignals(calls, options).slice(5);
-  assert.deepEqual(tail().map(signal => signal.status), ['주의', '관심', '주의', '주의']);
+  assert.deepEqual(tail().map(signal => signal.status), Array(4).fill('주의'));
   assert.deepEqual(tail({ refractoryDays: 0 }).map(signal => signal.status), Array(4).fill('주의'));
   const replay = tail({ quietStart: '22:00', quietEnd: '06:00' });
-  assert.deepEqual(replay.map(signal => signal.status), ['관심', '주의', '주의', '주의']);
-  assert.deepEqual(replay[2].metrics.filter(metric => metric.flagged).map(metric => metric.field), ['lat']);
-  assert.equal(tail({ fields: ['score'] })[2].status, '관심');
+  assert.deepEqual(replay.map(signal => signal.status), Array(4).fill('주의'));
+  assert.deepEqual(replay[2].metrics.filter(metric => metric.notify).map(metric => metric.field), ['lat']);
+  assert.equal(tail({ fields: ['score'] })[2].status, '주의');
+  assert.deepEqual(tail().map(signal => signal.notify), [true, false, true, true]);
+  assert.deepEqual(replay.map(signal => signal.notify), [true, false, true, true]);
+  assert.equal(replay[0].severity, 'flagged');
+  assert.equal(replay[0].deliverAt, at(6) + 'T06:00');
+  assert.equal(replay[1].deliverAt, null);
 
   const { replayPolicy } = require('../demo/benchmark-data.js');
   const event = { start: at(5), end: at(5), field: 'score' };
   const { alerts, missed } = replayPolicy({ calls, events: [event] }, {},
     { quietStart: '22:00', quietEnd: '06:00', fields: ['score'] });
-  assert.deepEqual(alerts.map(signal => signal.date), [at(6), at(9)]);
-  assert.deepEqual(missed, [event]);
+  assert.deepEqual(alerts.map(signal => signal.date), [at(5), at(9)]);
+  assert.deepEqual(alerts.map(signal => signal.deliverAt), [at(6) + 'T06:00', at(9)]);
+  assert.deepEqual(missed, []);
+  const { evaluateStudy } = require('../demo/benchmark-data.js');
+  const quiet = { quietStart: '22:00', quietEnd: '06:00', fields: ['score'] };
+  assert.equal(evaluateStudy([{ calls: calls.slice(0, 6), events: [event] }], quiet).meanDelayDays, 8 / 24);
+  const recovered = [...calls.slice(0, 6), { date: at(6), time: '10:00', score: 80 }];
+  assert.equal(evaluateStudy([{ calls: recovered, events: [event] }], quiet).recall, 1);
 });
 
 test('contributed detector receives isolated data and must use real ordered calls and fields', () => {
@@ -435,4 +448,72 @@ test('contributed detector receives isolated data and must use real ordered call
   assert.equal(evaluateStudy(watchData, undefined, () => [watch]).watchRecall, 1);
   assert.throws(() => evaluateStudy(watchData, undefined, () => [{ ...watch, status: '정상' }]),
     /Status must match metric evidence/);
+});
+
+
+test('contributed detector predictions are frozen before later observations', () => {
+  const { evaluateStudy } = require('../demo/benchmark-data.js');
+  const calls = [{ date: '2026-05-01', score: 80 }, { date: '2026-05-02', score: 60 }];
+  const events = [{ start: calls[0].date, end: calls[0].date, field: 'score' }];
+  const lengths = [];
+  const detector = history => {
+    lengths.push(history.length);
+    return history.length < 2 ? [] : [{ date: history[0].date, status: '주의',
+      metrics: [{ field: 'score', flagged: true }] }];
+  };
+  const prefix = evaluateStudy([{ calls: calls.slice(0, 1), events }], undefined, detector);
+  const full = evaluateStudy([{ calls: [...calls].reverse(), events }], undefined, detector);
+  assert.equal(prefix.detectedEvents, 0);
+  assert.equal(full.detectedEvents, prefix.detectedEvents);
+  assert.deepEqual(lengths, [1, 1, 2]);
+});
+
+test('comparators honor selected fields in the playground and direct scoring', () => {
+  const { evaluateStudy, studyResults, comparisonDetectors } = require('../demo/benchmark-data.js');
+  const calls = Array.from({ length: 6 }, (_, day) => ({
+    date: daysBefore('2026-05-01', -day), score: 80, pau: day === 5 ? 15 : 5,
+  }));
+  const data = [{ scenario: 'pauses', calls, events: [{ start: calls[5].date, end: calls[5].date, field: 'pau' }] }];
+  const policy = { fields: ['score'] };
+  const results = [...studyResults(data, {}, policy)].at(-1)[1];
+  assert.equal(results[2].detectedEvents, 0);
+  for (const [index, detector] of comparisonDetectors.entries()) {
+    assert.equal(evaluateStudy(data, undefined, detector).detectedEvents, 1);
+    assert.equal(results[index + 3].detectedEvents, 0);
+    assert.deepEqual(results[index + 3], evaluateStudy(data, policy, detector));
+  }
+});
+
+test('EWMA credits an exact boundary and excludes invalid timestamps from scoring', () => {
+  const { evaluateStudy } = require('../demo/benchmark-data.js');
+  const calls = [1.47, 1.49, 1.50, 1.51, 1.53, 1.40, 2.53].map((lat, day) =>
+    ({ date: daysBefore('2026-05-01', -day), lat }));
+  const evaluate = calls => evaluateStudy([{ calls, events: [] }], undefined, 'EWMA');
+  const valid = evaluate(calls);
+  assert.equal(valid.falseAlerts, 1);
+  assert.equal(valid.falseAlertsPer100NegativeCalls, 100 / 7);
+  assert.deepEqual(evaluate([...calls, { date: '2026-02-30', lat: 10 }]), valid);
+});
+
+test('versioned scenario library exposes recurring, intermittent and microphone cases', () => {
+  const { generateStudy, evaluateStudy, scenarioLibrary } = require('../demo/benchmark-data.js');
+  const published = JSON.parse(execFileSync(process.execPath, ['scripts/generate-benchmark.cjs', '--list-scenarios']));
+  assert.deepEqual(published, scenarioLibrary);
+  assert.equal(published.version, 1);
+  const data = generateStudy(7, 14);
+  assert.deepEqual(data.map(series => series.scenario), Object.keys(published.scenarios));
+  const recurring = data.find(series => series.scenario === 'recurring');
+  assert.equal(recurring.events.length, 2);
+  assert.ok(recurring.events.every(event => event.field === 'score' && event.start === event.end));
+  const short = evaluateStudy([recurring], { refractoryDays: 0 });
+  const long = evaluateStudy([recurring], { refractoryDays: 14 });
+  assert.equal(short.detectedEvents, 2);
+  assert.ok(short.falseAlerts > 0);
+  assert.ok(long.missedEvents > short.missedEvents);
+  const intermittent = data.find(series => series.scenario === 'intermittent');
+  assert.ok(intermittent.calls.length < 60);
+  assert.ok(new Set(intermittent.calls.map(call => call.time.slice(0, 2))).size > 2);
+  const microphone = data.find(series => series.scenario === 'microphone');
+  assert.deepEqual(microphone.events, []);
+  assert.ok(evaluateStudy([microphone]).falseAlerts > 0);
 });

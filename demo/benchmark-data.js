@@ -25,6 +25,26 @@ const benchmark = (() => {
     });
   }
 
+  const scenarioLibrary = {
+    version: 1,
+    scenarios: {
+      stable: 'Stable baseline',
+      'single-dip': 'One acute score drop',
+      'two-dips': 'Acute score drop followed by a watch-level drop',
+      noisy: 'Wider measurement noise',
+      gradual: 'Gradual score decline',
+      sustained: 'Sustained score decline',
+      weekday: 'Recurring weekend variation',
+      gap: 'Insufficient records after a long gap',
+      latency: 'Response latency increase',
+      speech: 'Speech rate decrease',
+      pauses: 'Pause count increase',
+      recurring: 'Two distinct score drops after a pre-event false alarm',
+      intermittent: 'Missed and irregularly timed calls',
+      microphone: 'Unlabeled microphone-related pause count shift',
+    },
+  };
+
   function generateStudy(seed = 7, persons = 30, days = 60) {
     let state = seed >>> 0;
     // Use a separate stream so schedule changes leave the event and metric draws intact.
@@ -38,13 +58,12 @@ const benchmark = (() => {
       return state / 2 ** 32;
     }
 
-    const scenarios = ['stable', 'single-dip', 'two-dips', 'noisy', 'gradual', 'sustained',
-      'weekday', 'gap', 'latency', 'speech', 'pauses'];
+    const scenarios = Object.keys(scenarioLibrary.scenarios);
     const integer = (min, max) => min + Math.floor(random() * (max - min + 1));
     const dateAt = day => shiftDate('2026-05-01', -day);
     return Array.from({ length: persons }, (_, person) => {
       const scenario = scenarios[person % scenarios.length];
-      const hour = [9, 14, 19][Math.floor(scheduleRandom() * 3)];
+      const routineHour = [9, 14, 19][Math.floor(scheduleRandom() * 3)];
       const baseline = 74 + random() * 8;
       const latency = 1.5 + random() * 0.7;
       const speech = integer(100, 124);
@@ -65,8 +84,13 @@ const benchmark = (() => {
       const calls = [];
       for (let day = 0; day < days; day++) {
         const minute = Math.floor(scheduleRandom() * 90);
+        const hour = scenario === 'intermittent' ? [9, 14, 19][Math.floor(scheduleRandom() * 3)] : routineHour;
+        if (scenario === 'intermittent' && scheduleRandom() < 0.25) continue;
         if (scenario === 'gap' && day >= onset - gap && day < onset) continue;
-        const acute = ['single-dip', 'two-dips'].includes(scenario) && day === onset;
+        const recurring = scenario === 'recurring';
+        const acute = (['single-dip', 'two-dips'].includes(scenario) || recurring) && day === onset
+          || recurring && day === secondDip;
+        const preEventNoise = recurring && day === onset - 3;
         const weak = scenario === 'two-dips' && day === secondDip;
         const active = day >= onset && day <= end;
         const drift = scenario === 'gradual' && active;
@@ -78,7 +102,7 @@ const benchmark = (() => {
         const weekdayEffect = scenario === 'weekday' && [0, 6].includes(new Date(date).getUTCDay()) ? -4 : 0;
         const expectAbstain = scenario === 'gap' && day === onset;
         const shift = drift ? Math.min(magnitude, day - onset + 1) : weak ? weakDip
-          : acute || sustained || expectAbstain ? magnitude : 0;
+          : acute || sustained || expectAbstain ? magnitude : preEventNoise ? 10 : 0;
         const latencyShift = voiceEvent && field === 'lat' ? latencyRise : correlated ? shift * 0.025 : 0;
         calls.push({
           date, time: String(hour + Math.floor(minute / 60)).padStart(2, '0')
@@ -86,7 +110,8 @@ const benchmark = (() => {
           score: Math.round(baseline + noise + weekdayEffect - shift),
           lat: Number((latency + (random() - 0.5) * (noisy ? 0.8 : 0.3) + latencyShift).toFixed(2)),
           wpm: speech + integer(noisy ? -6 : -3, noisy ? 6 : 3) - (voiceEvent && field === 'wpm' ? speechDrop : 0),
-          pau: pauses + integer(noisy ? -2 : -1, noisy ? 2 : 1) + (voiceEvent && field === 'pau' ? pauseRise : 0),
+          pau: pauses + integer(noisy ? -2 : -1, noisy ? 2 : 1) + (voiceEvent && field === 'pau' ? pauseRise : 0)
+            + (scenario === 'microphone' && day >= onset ? 4 : 0),
         });
         if (expectAbstain || acute || weak || voiceEvent || ((drift || sustained) && day === onset)) {
           events.push({ start: date, end: drift || sustained ? dateAt(end) : date,
@@ -120,11 +145,12 @@ const benchmark = (() => {
           ? Math.max(0, previous + Math.round(change * scale) - Math.round(config.k * floor * scale))
           : (1 - config.λ) * previous + config.λ * change / floor;
         const limit = cusum ? Math.round(config.h * floor * scale) : config.h;
-        const flagged = current >= limit;
+        const flagged = Number(current.toFixed(10)) >= limit;
         state[field] = { date: signal.date, value: flagged ? 0 : current };
-        return { field, flagged };
+        return { field, flagged, notify: flagged };
       });
-      return { ...signal, metrics, status: metrics.some(metric => metric.flagged) ? '주의' : '정상' };
+      const notify = metrics.some(metric => metric.notify);
+      return { ...signal, metrics, notify, deliverAt: notify ? signal.id : null, status: notify ? '주의' : '정상' };
     });
   }
 
@@ -142,8 +168,9 @@ const benchmark = (() => {
     let detectedWatchEvents = 0;
     let watchAlerts = 0;
     for (const { calls, events } of dataset) {
+      const validCalls = calls.filter(validTimestamp);
       const signals = getSignals(calls);
-      const flags = signals.filter(signal => signal.status === '주의');
+      const flags = signals.filter(signal => signal.notify).sort((a, b) => a.deliverAt.localeCompare(b.deliverAt));
       const watchEvents = events.filter(event => event.expect === 'watch');
       expectedEvents += events.filter(event => !event.expectAbstain && event.expect !== 'watch').length;
       expectedWatchEvents += watchEvents.length;
@@ -154,21 +181,23 @@ const benchmark = (() => {
         expectedAbstentions++;
         if (signals.some(signal => signal.date === event.start && signal.status === '기록 부족')) eventsInAbstention++;
       }
-      negativeCalls += calls.filter(call => !events.some(event => event.start <= call.date && call.date <= event.end)).length;
+      negativeCalls += validCalls.filter(call => !events.some(event => event.start <= call.date && call.date <= event.end)).length;
       const matched = new Set();
       for (const flag of flags) {
         const activeEvents = events.filter(event => event.start <= flag.date && flag.date <= event.end);
         const candidates = activeEvents.filter(event => !event.expectAbstain && event.expect !== 'watch'
-          && flag.metrics.some(metric => metric.flagged && metric.field === event.field));
+          && flag.metrics.some(metric => metric.notify && metric.field === event.field));
         const event = candidates.find(candidate => !matched.has(candidate));
         if (event) {
           matched.add(event);
           detectedEvents++;
-          delayDays += (Date.parse(flag.date) - Date.parse(event.start)) / 86_400_000;
+          const localTime = id => Date.parse(id + (id.includes('T') ? 'Z' : 'T00:00Z'));
+          delayDays += (Date.parse(flag.date) - Date.parse(event.start)
+            + localTime(flag.deliverAt) - localTime(flag.id)) / 86_400_000;
         } else if (candidates.length) {
           repeatAlerts++;
         } else if (activeEvents.some(event => event.expect === 'watch')
-          && flag.metrics.filter(metric => metric.flagged).every(metric =>
+          && flag.metrics.filter(metric => metric.notify).every(metric =>
             activeEvents.some(event => event.expect === 'watch' && event.field === metric.field))) {
           watchAlerts++;
         } else {
@@ -201,9 +230,20 @@ const benchmark = (() => {
   }
 
   function contributedSignals(calls, detector) {
+    const ordered = calls.filter(validTimestamp).sort((a, b) => timestampId(a).localeCompare(timestampId(b)));
+    const history = [];
+    return ordered.flatMap((call, index) => {
+      history.push(call);
+      const id = timestampId(call);
+      if (ordered[index + 1] && timestampId(ordered[index + 1]) === id) return [];
+      return validateContributed(history, detector).filter(signal => signal.id === id);
+    });
+  }
+
+  function validateContributed(calls, detector) {
     const byDate = new Map();
     const remaining = new Map();
-    for (const call of calls.filter(validTimestamp)) {
+    for (const call of calls) {
       const id = timestampId(call);
       byDate.set(call.date, byDate.has(call.date) ? null : id);
       remaining.set(id, (remaining.get(id) ?? 0) + 1);
@@ -212,12 +252,13 @@ const benchmark = (() => {
     const signals = detector(structuredClone(calls));
     if (!Array.isArray(signals)) throw new TypeError('Detector must return an array of signals.');
     let previous = '';
-    for (const signal of signals) {
+    return signals.map(signal => {
       const id = signal?.id ?? byDate.get(signal?.date);
       if (!remaining.get(id) || id < previous || id.slice(0, 10) !== signal.date
         || !['주의', '관심', '정상', '기록 부족'].includes(signal.status)
         || !Array.isArray(signal.metrics) || signal.metrics.some(metric =>
           !Object.hasOwn(rules, metric?.field) || typeof metric.flagged !== 'boolean'
+          || (metric.notify !== undefined && (typeof metric.notify !== 'boolean' || (metric.notify && !metric.flagged)))
           || (metric.near !== undefined && typeof metric.near !== 'boolean'))) {
         throw new TypeError('Invalid detector signal. Use existing call IDs, known metrics and chronological order.');
       }
@@ -226,13 +267,20 @@ const benchmark = (() => {
       if (signal.status !== status) throw new TypeError('Invalid detector signal. Status must match metric evidence.');
       remaining.set(id, remaining.get(id) - 1);
       previous = id;
-    }
-    return signals;
+      const metrics = signal.metrics.map(metric => ({ ...metric, notify: metric.flagged && (metric.notify ?? true) }));
+      const notify = metrics.some(metric => metric.notify);
+      const deliverAt = signal.deliverAt ?? id;
+      const [date, time] = typeof deliverAt === 'string' ? deliverAt.split('T') : [];
+      if (notify && (!validTimestamp({ date, time }) || timestampId({ date, time }) !== deliverAt || deliverAt < id)) {
+        throw new TypeError('Invalid detector signal. Delivery must occur at or after the call.');
+      }
+      return { ...signal, id, metrics, notify, deliverAt: notify ? deliverAt : null };
+    });
   }
 
   function evaluateStudy(dataset, thresholds, detector) {
     const getSignals = typeof detector === 'function' ? calls => contributedSignals(calls, detector)
-      : detector ? calls => comparisonSignals(detect(calls), detector) : calls => detect(calls, thresholds);
+      : detector ? calls => comparisonSignals(detect(calls, { fields: thresholds?.fields, refractoryDays: 0 }), detector) : calls => detect(calls, thresholds);
     return studyMetrics(studyCounts(dataset, getSignals), typeof detector !== 'string');
   }
 
@@ -245,13 +293,16 @@ const benchmark = (() => {
     const totals = [undefined, undefined, undefined, ...comparisonDetectors].map(() => studyCounts([], null));
     for (const [scenario, group] of groups) {
       const defaults = new Map(group.map(({ calls }) => [calls, detect(calls)]));
+      const comparison = policy.fields
+        ? new Map(group.map(({ calls }) => [calls, detect(calls, { fields: policy.fields, refractoryDays: 0 })]))
+        : defaults;
       const defaultCounts = studyCounts(group, calls => defaults.get(calls));
       const counts = [
         defaultCounts,
         floorScale === 1 && madMultiplier === 3 ? defaultCounts
           : studyCounts(group, calls => detect(calls, { floorScale, madMultiplier })),
         studyCounts(group, calls => detect(calls, { floorScale, madMultiplier, ...policy })),
-        ...comparisonDetectors.map(detector => studyCounts(group, calls => comparisonSignals(defaults.get(calls), detector))),
+        ...comparisonDetectors.map(detector => studyCounts(group, calls => comparisonSignals(comparison.get(calls), detector))),
       ];
       counts.forEach((result, index) => {
         for (const key of Object.keys(result)) totals[index][key] += result[key];
@@ -274,7 +325,7 @@ const benchmark = (() => {
       config: { thresholds, detectors: structuredClone(detectors), policy, secondSeed } };
   }
 
-  return { generateBenchmark, generateStudy, evaluateStudy, comparisonDetectors, studyResults, replayPolicy, exportStudy };
+  return { generateBenchmark, generateStudy, scenarioLibrary, evaluateStudy, comparisonDetectors, studyResults, replayPolicy, exportStudy };
 })();
 
 if (typeof module !== 'undefined') module.exports = benchmark;

@@ -112,12 +112,12 @@ test('demo pages render from file URLs without browser errors', async () => {
     await visit('benchmark.html');
     await page.locator('#results tr').last().waitFor();
     const baseline = await content('#results tr:nth-child(1)');
-    assert.match(baseline, /37\.8%77\.8%66\.7%423/);
-    assert.equal(await page.locator('#results tr').count(), 60);
+    assert.match(baseline, /47\.1%84\.2%50\.0%318/);
+    assert.equal(await page.locator('#results tr').count(), 75);
     assert.match(await content('#summary'), /Seed 7/);
     assert.equal(await page.locator('#second-seed-heading').isHidden(), true);
-    assert.match(await content('#results tr:nth-child(4)'), /CUSUM66\.7%44\.4%—104618/);
-    assert.match(await content('#results tr:nth-child(5)'), /EWMA64\.7%61\.1%—76926/);
+    assert.match(await content('#results tr:nth-child(4)'), /CUSUM60\.0%47\.4%—106419/);
+    assert.match(await content('#results tr:nth-child(5)'), /EWMA57\.9%57\.9%—88423/);
 
     await page.getByLabel('Show second seed').check();
     await page.locator('#second-seed-heading').waitFor();
@@ -127,8 +127,8 @@ test('demo pages render from file URLs without browser errors', async () => {
     await page.getByLabel('Floor scale').fill('0.5');
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     await page.locator('#second-seed-heading').waitFor();
-    assert.match(await content('#results tr:nth-child(1)'), /^All scenariosDefault37\.8%77\.8%66\.7%423/);
-    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /Tuned37\.8%77\.8%66\.7%423/);
+    assert.match(await content('#results tr:nth-child(1)'), /^All scenariosDefault47\.1%84\.2%50\.0%318/);
+    assert.doesNotMatch(await content('#results tr:nth-child(2)'), /Tuned47\.1%84\.2%50\.0%318/);
     assert.notEqual(await secondSeed.textContent(), previousSecondSeed);
 
     await page.getByLabel('Quiet hours start').fill('09:00');
@@ -136,14 +136,16 @@ test('demo pages render from file URLs without browser errors', async () => {
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     await page.locator('#second-seed-heading').waitFor();
     assert.deepEqual((await page.locator('#results tr:nth-child(3) td').allTextContents()).slice(4, 8),
-      ['6', '99', '4', '116']);
+      ['3', '132', '3', '151']);
     await page.getByText('Inspect alerts and missed events by person').click();
     await page.getByLabel('Synthetic person').selectOption('3');
+    assert.match(await content('#replay-events'), /→ .*11:00.*Emotion score/);
+    await page.getByLabel('Synthetic person').selectOption('12');
     assert.match(await content('#replay-events'), /Missed · .* Emotion score/);
     for (const metric of await page.locator('input[name="fields"]').all()) await metric.uncheck();
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     assert.equal(await page.getByRole('alert').textContent(), 'Select at least one metric.');
-    assert.equal(await page.locator('#results tr').count(), 60);
+    assert.equal(await page.locator('#results tr').count(), 75);
 
     const [exported] = await Promise.all([
       page.waitForEvent('download'),
@@ -199,7 +201,7 @@ test('served benchmark runs in a Web Worker', async () => {
     await page.goto('http://127.0.0.1:' + server.address().port + '/benchmark.html');
     assert.match((await worker).url(), /benchmark-worker\.js$/);
     await page.locator('#results tr').last().waitFor();
-    assert.equal(await page.locator('#results tr').count(), 60);
+    assert.equal(await page.locator('#results tr').count(), 75);
     await page.getByLabel('People').fill('100');
     await page.getByLabel('Days', { exact: true }).fill('365');
     await page.getByRole('button', { name: 'Run benchmark' }).click();
