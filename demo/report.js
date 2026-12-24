@@ -23,7 +23,4 @@ for (const [key, metric] of Object.entries(METRICS)) {
     { ...metric, grid: 'var(--border)' });
 }
 
-const peak = weekly && reportCalls.filter(call => validValue(call.score, 'score')).reduce((best, call) => !best || call.score > best.score ? call : best, null);
-document.getElementById('report-summary').textContent =
-  (peak ? '최고 감정 점수 ' + peak.score + '점 (' + peak.date + '). ' : '')
-  + trendDescription(reportCalls) + ' 일상 안부 확인을 위한 참고 정보입니다.';
+document.getElementById('report-summary').textContent = reportSummary(reportCalls, weekly);

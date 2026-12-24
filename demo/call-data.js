@@ -28,6 +28,7 @@ const callLabel = call => [call.date, call.time].filter(Boolean).join(' ');
 for (const call of CALL_HISTORY) call.id = callId(call);
 
 const DEMO_DATE = '2026-04-16';
+const DEFAULT_REFRACTORY_DAYS = 3;
 const PERIODS = { week: '이번 주', month: '최근 30일', quarter: '최근 90일' };
 const METRICS = {
   emotional: { field: 'score', label: '감정 점수', unit: '점', color: '#2563eb', min: 60, max: 90 },
@@ -106,8 +107,16 @@ function metricValues(calls, field) {
   return calls.filter(call => validCall(call) && validValue(call[field], field)).map(call => call[field]);
 }
 
-function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays = 3,
+function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays = DEFAULT_REFRACTORY_DAYS,
   fields = Object.keys(TREND_RULES), quietStart = '', quietEnd = '' } = {}) {
+  const positive = value => Number.isFinite(value) && value > 0;
+  if (!positive(floorScale) || !positive(madMultiplier)) throw new RangeError('floorScale and madMultiplier must be positive numbers.');
+  if (!Number.isInteger(refractoryDays) || refractoryDays < 0) throw new RangeError('refractoryDays must be a non-negative integer.');
+  const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+  for (const time of [quietStart, quietEnd]) {
+    if (time !== '' && !(typeof time === 'string' && clock.test(time))) throw new RangeError('Quiet hours must be HH:MM.');
+  }
+  if ((quietStart === '') !== (quietEnd === '')) throw new RangeError('Set both quiet-hour times or neither.');
   const rules = Object.entries(TREND_RULES).filter(([field]) => fields.includes(field));
   if (!rules.length) throw new RangeError('Select at least one metric.');
   const ordered = calls.filter(validCall).sort((a, b) => callId(a).localeCompare(callId(b)));
@@ -164,7 +173,7 @@ function trendSignals(calls, { floorScale = 1, madMultiplier = 3, refractoryDays
       const near = change >= Number((threshold * 2 / 3).toFixed(10));
       const notify = flagged && (refractoryDays === 0 || !(lastAlert.get(field) > alertCutoff));
       if (notify) lastAlert.set(field, deliveryDate);
-      const evidence = { field, value, baseline, flagged, near, notify };
+      const evidence = { field, value, baseline, threshold, flagged, near, notify };
       if (flagged || near) return [evidence];
 
       const older = reference[field].filter(record => record.date >= referenceCutoff).map(record => record[field]);
@@ -219,12 +228,38 @@ function trendDescription(calls, history = CALL_HISTORY) {
   return missing ? description + ' 기록 부족 ' + missing + '건.' : description;
 }
 
+function callsOnDate(date, calls = CALL_HISTORY) {
+  return calls.filter(call => call.date === date);
+}
+
+// An exact id must be unique; a bare date resolves to that day's latest call.
 function findCall(id) {
-  const matches = CALL_HISTORY.filter(call => call.id === id || call.date === id);
-  return matches.length === 1 ? matches[0] : undefined;
+  const exact = CALL_HISTORY.filter(call => call.id === id);
+  if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+  return callsOnDate(id).sort((a, b) => a.id.localeCompare(b.id)).at(-1);
+}
+
+// Metrics that caused a call's badge, with value, baseline and threshold.
+function callExplanation(call, history = CALL_HISTORY) {
+  const signal = trendSignals(history).find(item => item.id === callId(call));
+  if (!signal) return [];
+  return signal.metrics.filter(metric => metric.flagged || metric.near).map(metric => {
+    const { label, unit } = Object.values(METRICS).find(item => item.field === metric.field);
+    const baseline = metric.referenceBaseline ?? metric.baseline;
+    return { ...metric, label, unit, text: label + ' ' + metric.value + unit + ' (기준선 ' + baseline + unit + ')'
+      + (metric.threshold == null || metric.referenceBaseline != null ? '' : ', 기준 ' + metric.threshold + unit + ' 이상 변화') };
+  });
+}
+
+function reportSummary(calls, weekly) {
+  const peak = weekly && calls.filter(call => validValue(call.score, 'score'))
+    .reduce((best, call) => !best || call.score > best.score ? call : best, null);
+  return (peak ? '최고 감정 점수 ' + peak.score + '점 (' + peak.date + '). ' : '')
+    + trendDescription(calls) + ' 일상 안부 확인을 위한 참고 정보입니다.';
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { CALL_HISTORY, DEMO_DATE, METRICS, TREND_RULES, daysBefore, callsBetween, validCall, callId, callLabel,
+  module.exports = { CALL_HISTORY, DEMO_DATE, DEFAULT_REFRACTORY_DAYS, METRICS, TREND_RULES, periodStart, validValue,
+    callsOnDate, callExplanation, reportSummary, daysBefore, callsBetween, validCall, callId, callLabel,
     periodCalls, previousPeriodCalls, metricValues, summarize, trendDips, trendSignals, trendDescription, findCall };
 }

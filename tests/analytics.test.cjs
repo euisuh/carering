@@ -4,7 +4,8 @@ const { readFileSync } = require('node:fs');
 const { Script, createContext, runInContext } = require('node:vm');
 const { test } = require('node:test');
 const { CALL_HISTORY, DEMO_DATE, METRICS, daysBefore, callsBetween,
-  periodCalls, metricValues, summarize, trendDips, trendSignals, trendDescription, findCall } = require('../demo/call-data.js');
+  periodCalls, metricValues, summarize, trendDips, trendSignals, trendDescription, findCall,
+  DEFAULT_REFRACTORY_DAYS, periodStart, validValue, callsOnDate, callExplanation, reportSummary } = require('../demo/call-data.js');
 const { generateBenchmark } = require('../scripts/generate-benchmark.cjs');
 
 test('week plots Monday through snapshot day with the recorded values', () => {
@@ -220,7 +221,7 @@ test('benchmark CLI uses explicit study dimensions and compares all detectors', 
     { schemaVersion: 2, seed: 7, persons: 2, days: 40, series: calls,
       config: { thresholds: { floorScale: 1, madMultiplier: 3 },
         detectors: { CUSUM: { k: 0.5, h: 1.5 }, EWMA: { λ: 0.4, h: 0.65 } },
-        policy: { refractoryDays: 7 }, secondSeed: false } });
+        policy: { refractoryDays: DEFAULT_REFRACTORY_DAYS }, secondSeed: false } });
   for (const result of Object.values(results)) {
     assert.equal(result.eventsInAbstention, 2);
     assert.ok(result.meanDelayDays >= 0);
@@ -309,7 +310,7 @@ test('grouped benchmark sums raw counts and supports contributed detectors', () 
   for (const [name, actual] of groups) {
     const series = name === 'All scenarios' ? data : data.filter(person => person.scenario === name);
     assert.deepEqual(actual, [evaluateStudy(series), evaluateStudy(series, thresholds),
-      evaluateStudy(series, { ...thresholds, refractoryDays: 7 }),
+      evaluateStudy(series, { ...thresholds, refractoryDays: DEFAULT_REFRACTORY_DAYS }),
       ...comparisonDetectors.map(detector => evaluateStudy(series, undefined, detector))]);
   }
   assert.deepEqual(evaluateStudy(data, undefined, trendSignals), evaluateStudy(data));
@@ -516,4 +517,90 @@ test('versioned scenario library exposes recurring, intermittent and microphone 
   const microphone = data.find(series => series.scenario === 'microphone');
   assert.deepEqual(microphone.events, []);
   assert.ok(evaluateStudy([microphone]).falseAlerts > 0);
+});
+
+test('date links resolve to the latest call that day and exact ids stay unique', () => {
+  const extra = { date: '2026-04-04', time: '18:00', dur: '5m 00s', score: 70, lat: 2, wpm: 110, pau: 5, note: '', id: '2026-04-04T18:00' };
+  CALL_HISTORY.push(extra);
+  try {
+    assert.equal(findCall('2026-04-04'), extra);
+    assert.equal(findCall('2026-04-04T10:17').score, 69);
+    assert.equal(callsOnDate('2026-04-04').length, 2);
+  } finally { CALL_HISTORY.pop(); }
+});
+
+test('call explanation lists the metric, baseline and threshold behind the badge', () => {
+  const [score] = callExplanation(findCall('2026-04-04'));
+  assert.equal(score.text.startsWith('감정 점수 69점 (기준선 77점)'), true);
+  assert.equal(score.threshold, 6);
+  assert.deepEqual(callExplanation(findCall('2026-04-13')), []);
+  assert.ok(callExplanation(findCall('2026-04-04')).some(metric => metric.field === 'pau'));
+});
+
+test('report helpers are exported and summarize the peak', () => {
+  assert.equal(periodStart('week'), '2026-04-13');
+  assert.equal(validValue(101, 'score'), false);
+  assert.equal(validValue(1.5, 'pau'), false);
+  assert.match(reportSummary(periodCalls('week'), true), /^최고 감정 점수 81점 \(2026-04-13\)\. /);
+  assert.doesNotMatch(reportSummary(periodCalls('month'), false), /최고 감정 점수/);
+});
+
+test('trendSignals rejects invalid options', () => {
+  for (const bad of [{ refractoryDays: -1 }, { refractoryDays: 1.5 }, { refractoryDays: 'x' }, { floorScale: 0 },
+    { madMultiplier: NaN }, { floorScale: '2' }, { quietStart: '22:00' }, { quietEnd: '06:00' }, { quietStart: '25:00', quietEnd: '06:00' }]) {
+    assert.throws(() => trendSignals(CALL_HISTORY, bad), RangeError, JSON.stringify(bad));
+  }
+  assert.doesNotThrow(() => trendSignals(CALL_HISTORY, { quietStart: '22:00', quietEnd: '06:00', refractoryDays: 0 }));
+  assert.equal(DEFAULT_REFRACTORY_DAYS, 3);
+});
+
+test('emergency classifier: tuning and adversarial sets exact, held-out set reported', () => {
+  const { classifyEmergency } = require('../demo/emergency.js');
+  const { loadDataset, evaluate } = require('../scripts/eval-emergency.cjs');
+  const rows = loadDataset();
+  const run = split => evaluate(rows.filter(r => r.split === split), classifyEmergency);
+  for (const split of ['tuning', 'adversarial']) assert.deepEqual(run(split).errors, [], split);
+  const held = run('heldout');
+  console.log(`emergency classifier held-out (n=${held.n}): recall ${held.stats.emergency.recall.toFixed(2)}, precision ${held.stats.emergency.precision.toFixed(2)}`);
+  // Floors sit just under the measured held-out scores (0.73 / 0.80); raise them only with new held-out data.
+  assert.ok(held.stats.emergency.recall >= 0.7, 'held-out emergency recall');
+  assert.ok(held.stats.emergency.precision >= 0.75, 'held-out emergency precision');
+  assert.equal(classifyEmergency(null).emergency, false);
+});
+
+test('emergency classifier: reviewer regressions', () => {
+  const { classifyEmergency: c } = require('../demo/emergency.js');
+  for (const t of ['한참 동안 쓰러져 있었어', '오랫동안 넘어져 있었어요', '밤새 방안 쓰러져 있었어', '살려주세요', '도와주세요']) assert.equal(c(t).emergency, true, t);
+  for (const t of ['도와주셔서 감사해요', '살려주셔서 고마워요', '아들이 이사 도와주고 갔어', '도와줘서 고마워', '안 쓰러졌어']) assert.equal(c(t).emergency, false, t);
+  assert.deepEqual([c('쓰러지면 어떡하지').emergency, c('쓰러지면 어떡하지').concern], [false, true]);
+  assert.deepEqual([c('넘어졌어요. 괜찮아요').emergency, c('넘어졌어요. 괜찮아요').concern], [false, true]);
+});
+
+test('emergency dataset: schema valid, ids unique', () => {
+  const { loadDataset } = require('../scripts/eval-emergency.cjs');
+  const rows = loadDataset();
+  assert.equal(new Set(rows.map(r => r.id)).size, rows.length);
+  for (const r of rows) {
+    assert.ok(['emergency', 'concern', 'benign'].includes(r.label), r.id);
+    assert.ok(['tuning', 'heldout', 'adversarial'].includes(r.split), r.id);
+    assert.ok(r.text && r.case, r.id);
+  }
+});
+
+test('escalation confirms, alerts the guardian, retries, then escalates', () => {
+  const { escalate } = require('../demo/emergency.js');
+  const run = events => events.reduce((state, event) => escalate(state, event), undefined);
+  assert.deepEqual(run(['emergency']), { step: 'confirming', retries: 0 });
+  assert.deepEqual(run(['emergency', 'timeout', 'timeout', 'timeout', 'timeout', 'reset']), { step: 'idle', retries: 0 });
+  assert.equal(run(['emergency', 'senior_ok']).step, 'resolved');
+  assert.deepEqual(run(['emergency', 'timeout']), { step: 'guardian_alerted', retries: 0 });
+  assert.equal(run(['emergency', 'timeout', 'guardian_ack']).step, 'resolved');
+  assert.deepEqual(run(['emergency', 'timeout', 'timeout', 'timeout']), { step: 'guardian_alerted', retries: 2 });
+  assert.equal(run(['emergency', 'timeout', 'timeout', 'timeout', 'timeout']).step, 'escalated');
+  assert.equal(run(['emergency', 'timeout', 'timeout', 'timeout', 'timeout', 'guardian_ack']).step, 'escalated');
+  assert.equal(run(['senior_ok']).step, 'idle');
+  assert.equal(run(['emergency', 'timeout', 'senior_ok']).step, 'resolved');
+  assert.equal(run(['emergency', 'senior_ok', 'emergency']).step, 'confirming');
+  assert.throws(() => escalate(undefined, 'bogus'), RangeError);
+  assert.throws(() => escalate({ step: 'resolved', retries: 0 }, 'bogus'), RangeError);
 });

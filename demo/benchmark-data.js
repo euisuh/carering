@@ -1,6 +1,6 @@
 const benchmark = (() => {
-  const { daysBefore: shiftDate, trendSignals: detect, TREND_RULES: rules, validCall: validTimestamp, callId: timestampId } = typeof module === 'undefined'
-    ? { daysBefore, trendSignals, TREND_RULES, validCall, callId } : require('./call-data.js');
+  const { DEFAULT_REFRACTORY_DAYS: defaultCooldown, daysBefore: shiftDate, trendSignals: detect, TREND_RULES: rules, validCall: validTimestamp, callId: timestampId } = typeof module === 'undefined'
+    ? { DEFAULT_REFRACTORY_DAYS, daysBefore, trendSignals, TREND_RULES, validCall, callId } : require('./call-data.js');
 
   function generateBenchmark() {
     return [
@@ -284,7 +284,7 @@ const benchmark = (() => {
     return studyMetrics(studyCounts(dataset, getSignals), typeof detector !== 'string');
   }
 
-  function* studyResults(dataset, { floorScale = 1, madMultiplier = 3 } = {}, policy = { refractoryDays: 7 }) {
+  function* studyResults(dataset, { floorScale = 1, madMultiplier = 3 } = {}, policy = { refractoryDays: defaultCooldown }) {
     const groups = new Map();
     for (const series of dataset) {
       if (!groups.has(series.scenario)) groups.set(series.scenario, []);
@@ -320,7 +320,7 @@ const benchmark = (() => {
   }
 
   function exportStudy(seed, persons, days, series = generateStudy(seed, persons, days),
-    thresholds = { floorScale: 1, madMultiplier: 3 }, policy = { refractoryDays: 7 }, secondSeed = false) {
+    thresholds = { floorScale: 1, madMultiplier: 3 }, policy = { refractoryDays: defaultCooldown }, secondSeed = false) {
     return { schemaVersion: 2, seed, persons, days, series,
       config: { thresholds, detectors: structuredClone(detectors), policy, secondSeed } };
   }

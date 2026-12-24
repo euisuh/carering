@@ -32,6 +32,8 @@ test('demo pages render from file URLs without browser errors', async () => {
     assert.match(await content('#call-title'), /2026-04-04/);
     assert.match(await content('#call-summary'), /주의/);
     assert.match(await content('#call-metrics'), /69\/100/);
+    assert.match(await content('#call-why'), /감정 점수 69점 \(기준선 77점\)/);
+    assert.match(await content('#call-metrics'), /침묵 빈도/);
     await visit('call_detail.html', '?d=bogus');
     assert.match(await content('#call-summary'), /찾을 수 없습니다/);
     assert.equal(await page.locator('#call-metrics').isHidden(), true);
@@ -136,12 +138,17 @@ test('demo pages render from file URLs without browser errors', async () => {
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     await page.locator('#second-seed-heading').waitFor();
     assert.deepEqual((await page.locator('#results tr:nth-child(3) td').allTextContents()).slice(4, 8),
-      ['3', '132', '3', '151']);
+      ['1', '162', '9', '189']);
     await page.getByText('Inspect alerts and missed events by person').click();
     await page.getByLabel('Synthetic person').selectOption('3');
     assert.match(await content('#replay-events'), /→ .*11:00.*Emotion score/);
-    await page.getByLabel('Synthetic person').selectOption('12');
-    assert.match(await content('#replay-events'), /Missed · .* Emotion score/);
+    let missed = false;
+    for (const person of await page.locator('#replay-person option').evaluateAll(nodes => nodes.map(node => node.value))) {
+      if (missed) break;
+      await page.getByLabel('Synthetic person').selectOption(person);
+      missed = /Missed · /.test(await content('#replay-events'));
+    }
+    assert.ok(missed, 'some synthetic person has a missed event');
     for (const metric of await page.locator('input[name="fields"]').all()) await metric.uncheck();
     await page.getByRole('button', { name: 'Run benchmark' }).click();
     assert.equal(await page.getByRole('alert').textContent(), 'Select at least one metric.');
@@ -160,6 +167,27 @@ test('demo pages render from file URLs without browser errors', async () => {
     assert.equal(study.config.secondSeed, true);
 
     const screenshots = process.env.CARERING_SCREENSHOTS;
+    await visit('emergency_alert.html');
+    await page.locator('#live-text').fill('119 불러줘');
+    await page.locator('#live-send').click();
+    assert.match(await content('#live-out'), /긴급.*어르신께 확인 중.*재시도 0회/s);
+    await page.locator('#ev-timeout').click();
+    assert.match(await content('#live-out'), /보호자에게 알림/);
+    await page.locator('#ev-timeout').click();
+    assert.match(await content('#live-out'), /재시도 1회/);
+    await page.locator('#ev-guardian_ack').click();
+    assert.match(await content('#live-out'), /해결됨/);
+    await page.locator('#live-text').fill('쓰러졌어요 도와주세요');
+    await page.locator('#live-send').click();
+    for (let i = 0; i < 4; i++) await page.locator('#ev-timeout').click();
+    assert.match(await content('#live-out'), /119 연결/);
+    assert.equal(await page.locator('#ev-timeout').isDisabled(), true);
+    await page.locator('#ev-reset').click();
+    assert.match(await content('#live-out'), /단계: 대기.*재시도 0회/s);
+    await page.locator('#live-text').fill('119 불러줘');
+    await page.locator('#live-send').click();
+    assert.match(await content('#live-out'), /어르신께 확인 중/);
+
     if (screenshots) {
       await mkdir(screenshots, { recursive: true });
       await visit('app.html');
