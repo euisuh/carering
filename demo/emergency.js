@@ -1,37 +1,47 @@
 // Keyword emergency classifier for Korean transcripts plus the escalation state machine.
-// Rule-based and conservative: a negation in the same clause cancels a match.
+// Rule-based and conservative toward alarming: negation is judged per match (a negator directly
+// before/after the hit cancels only that hit), so a later "괜찮지 않아요" never hides an earlier distress phrase.
 const EMERGENCY_PATTERNS = [
-  /살려/, /도와\s*(주|줘)/, /숨(이|을)?\s*(안\s*쉬|못\s*쉬|막혀|차)/, /쓰러(졌|지|져)/, /넘어(졌|져)/,
-  /가슴(이|을)?\s*((?!안)\S+\s*)?(아파|아프|답답|쥐)/, /못\s*일어나/, /의식이?\s*(없|흐려)/, /피(가)?\s*(나|많이)/,
+  /살려\s*(주|줘)/, /도와\s*(주|줘)/, /숨(이|을)?\s*(안\s*쉬|못\s*쉬|막혀|차)/, /쓰러(졌|지|져)/, /넘어(졌|져)/,
+  /가슴(이|을)?\s*((?!안)\S+\s*)?(아파|아프|답답|쥐)/, /못\s*일어나/, /일어나지\s*(않|못)/, /의식이?\s*(없|흐려)/, /(^|\s)피가?\s*(나|많이)/,
 ];
-const NEGATION = /않|괜찮|아니(에요|야|다)/;
+// A fall that the speaker immediately calls fine is a concern (start confirming), not an emergency.
+const FALL = /넘어(졌|져)|쓰러(졌|져)/;
+const NEG_AFTER = /^\s*하?[지진]?\s*(않|못)/;
+const NEG_BEFORE = /(안|못)\s*$/;
+const OK_AFTER = /괜찮(?!\s*[지진]?\s*(않|못))/;
 
 function classifyEmergency(text) {
-  if (typeof text !== 'string') return { emergency: false, matches: [] };
+  if (typeof text !== 'string') return { emergency: false, concern: false, matches: [] };
   const matches = [];
-  for (const clause of text.split(/[.!?,\n]|그런데|근데|지만/)) {
-    if (NEGATION.test(clause)) continue;
-    for (const pattern of EMERGENCY_PATTERNS) {
-      const hit = clause.match(pattern);
-      if (hit) matches.push(hit[0]);
+  let concern = false;
+  for (const pattern of EMERGENCY_PATTERNS) {
+    const re = new RegExp(pattern.source, 'g');
+    for (const hit of text.matchAll(re)) {
+      const rest = text.slice(hit.index + hit[0].length);
+      if (NEG_AFTER.test(rest) || NEG_BEFORE.test(text.slice(0, hit.index))) continue;
+      if (FALL.test(hit[0]) && OK_AFTER.test(rest)) { concern = true; continue; }
+      matches.push(hit[0].trim());
     }
   }
-  return { emergency: matches.length > 0, matches };
+  return { emergency: matches.length > 0, concern: concern && matches.length === 0, matches };
 }
 
 // confirm senior → alert guardian → retry (up to maxRetries) → escalate. State is a plain object.
 function escalate(state = { step: 'idle', retries: 0 }, event, { maxRetries = 2 } = {}) {
   const { step, retries } = state;
-  if (step === 'resolved' || step === 'escalated') return state;
+  if (!['emergency', 'senior_ok', 'guardian_ack', 'timeout'].includes(event)) throw new RangeError('Unknown event: ' + event);
+  if (step === 'escalated') return state;
   switch (event) {
-    case 'emergency': return step === 'idle' ? { step: 'confirming', retries: 0 } : state;
-    case 'senior_ok': return step === 'confirming' ? { step: 'resolved', retries } : state;
+    case 'emergency': return step === 'idle' || step === 'resolved' ? { step: 'confirming', retries: 0 } : state;
+    case 'senior_ok': return step === 'confirming' || step === 'guardian_alerted' ? { step: 'resolved', retries } : state;
     case 'guardian_ack': return step === 'guardian_alerted' ? { step: 'resolved', retries } : state;
     case 'timeout':
+      if (step === 'resolved') return state;
       if (step === 'confirming') return { step: 'guardian_alerted', retries: 0 };
       if (step === 'guardian_alerted') return retries < maxRetries ? { step, retries: retries + 1 } : { step: 'escalated', retries };
       return state;
-    default: throw new RangeError('Unknown event: ' + event);
+    default: return state;
   }
 }
 

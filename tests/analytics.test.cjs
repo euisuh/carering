@@ -554,12 +554,19 @@ test('trendSignals rejects invalid options', () => {
   assert.equal(DEFAULT_REFRACTORY_DAYS, 3);
 });
 
-test('emergency classifier separates labeled utterances, including negations', () => {
-  const positive = ['살려주세요', '도와주세요 쓰러졌어요', '가슴이 너무 아파요', '숨이 안 쉬어져요', '넘어졌는데 못 일어나겠어', '피가 많이 나요', '의식이 흐려요'];
-  const negative = ['안 아파요', '가슴이 안 아파요', '쓰러지지 않았어요', '넘어졌는데 괜찮아요', '오늘 죽 먹었어', '뜨개질 거의 다 했어', '숨이 차지 않아요'];
+test('emergency classifier: recall 1.0 on labeled fixture, no false alarms, concern tier', () => {
   const { classifyEmergency } = require('../demo/emergency.js');
-  assert.deepEqual(positive.filter(text => !classifyEmergency(text).emergency), []);
-  assert.deepEqual(negative.filter(text => classifyEmergency(text).emergency), []);
+  const fx = require('./fixtures/emergency-utterances.json');
+  const missed = fx.emergency.filter(t => !classifyEmergency(t).emergency);
+  const falseAlarms = fx.benign.filter(t => classifyEmergency(t).emergency);
+  const tp = fx.emergency.length - missed.length;
+  console.log(`emergency classifier: recall ${tp / fx.emergency.length}, precision ${tp / (tp + falseAlarms.length)}, n=${fx.emergency.length + fx.benign.length + fx.concern.length}`);
+  assert.deepEqual(missed, []);
+  assert.deepEqual(falseAlarms, []);
+  for (const t of fx.concern) {
+    const r = classifyEmergency(t);
+    assert.deepEqual([t, r.emergency, r.concern], [t, false, true]);
+  }
   assert.equal(classifyEmergency(null).emergency, false);
 });
 
@@ -574,5 +581,8 @@ test('escalation confirms, alerts the guardian, retries, then escalates', () => 
   assert.equal(run(['emergency', 'timeout', 'timeout', 'timeout', 'timeout']).step, 'escalated');
   assert.equal(run(['emergency', 'timeout', 'timeout', 'timeout', 'timeout', 'guardian_ack']).step, 'escalated');
   assert.equal(run(['senior_ok']).step, 'idle');
+  assert.equal(run(['emergency', 'timeout', 'senior_ok']).step, 'resolved');
+  assert.equal(run(['emergency', 'senior_ok', 'emergency']).step, 'confirming');
   assert.throws(() => escalate(undefined, 'bogus'), RangeError);
+  assert.throws(() => escalate({ step: 'resolved', retries: 0 }, 'bogus'), RangeError);
 });
