@@ -33,7 +33,7 @@
     .page-header h1 { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.03em; }
     .page-header .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
     /* Top metrics bar */
-    .metrics-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 1.25rem; }
+    .metrics-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 1.25rem; }
     .metric { background: var(--surface); padding: 1.1rem 1.25rem; }
     .metric-label { font-size: 10px; color: var(--muted); margin-bottom: 3px; letter-spacing: 0.04em; text-transform: uppercase; }
     .metric-value { font-size: 1.4rem; font-weight: 800; letter-spacing: -0.04em; }
@@ -105,9 +105,15 @@
           <div class="metric-label">감정 점수</div>
           <div class="metric-value"></div>
         </div>
+        <div class="metric">
+          <div class="metric-label">침묵 빈도</div>
+          <div class="metric-value"></div>
+        </div>
       </div>
 
+      <ul id="call-why" hidden></ul>
       <p id="call-note" hidden></p>
+      <p id="call-same-day" hidden></p>
       <div id="call-excerpt" hidden>
       <!-- Emotional arc chart -->
       <div class="card">
@@ -192,11 +198,20 @@ if (call) {
   document.getElementById('call-title').textContent = '김순자님 · ' + callLabel(call);
   summary.textContent = '통화 완료 · ' + call.status;
   const metrics = document.getElementById('call-metrics');
-  const values = [call.dur, call.lat + 's', call.wpm + ' WPM', call.score + '/100'];
+  const values = [call.dur, call.lat + 's', call.wpm + ' WPM', call.score + '/100', call.pau + '회'];
   metrics.querySelectorAll('.metric-value').forEach((node, index) => {
     node.textContent = values[index];
   });
   metrics.hidden = false;
+  const why = document.getElementById('call-why');
+  const reasons = callExplanation(call);
+  why.replaceChildren(...reasons.map(reason => Object.assign(document.createElement('li'), { textContent: reason.text })));
+  why.hidden = !reasons.length;
+  const sameDay = callsOnDate(call.date).filter(other => other.id !== call.id);
+  const links = document.getElementById('call-same-day');
+  links.replaceChildren('같은 날 다른 통화: ', ...sameDay.flatMap((other, index) => [index ? ', ' : '',
+    Object.assign(document.createElement('a'), { href: '?id=' + encodeURIComponent(other.id), textContent: callLabel(other) })]));
+  links.hidden = !sameDay.length;
   const note = document.getElementById('call-note');
   note.textContent = call.note ? '메모: ' + call.note : '메모 없음';
   note.hidden = false;

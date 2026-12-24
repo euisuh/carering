@@ -47,7 +47,7 @@ As team lead, I owned the technical core of CareRing — the part that turns "a 
 I designed:
 - **The voice health pipeline** — extracting physical indicators (response latency, speech rate in WPM, pause frequency) and emotional/cognitive trend signals (embedding-based mood tracking) from each call, without relying on any wearable or app
 - **The AI call engine** — real-time Korean conversation via LLM + TTS/STT, tuned to keep an elderly speaker comfortable and talking naturally rather than answering a survey
-- **The escalation path** — keyword-based emergency detection mid-call, triggering an immediate push alert to the guardian
+- **The escalation path** — keyword-based emergency detection mid-call, triggering an immediate push alert to the guardian. `demo/emergency.js` has a tested rule-based Korean phrase classifier (negations such as "안 아파요" do not trigger) and the confirm → guardian alert → retry → escalate state machine; the demo's emergency page is still static
 - **The "wellness, not diagnosis" framing** — a deliberate constraint: the system tracks *trends* and flags *changes*, and avoids medical/diagnostic language, both for regulatory reasons and to keep the product trustworthy rather than alarming
 
 <p align="center"><img src="figures/tech_architecture.svg" width="640" alt="Three-layer technical architecture: client, backend, AI/data"></p>
