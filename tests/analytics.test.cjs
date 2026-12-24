@@ -554,19 +554,17 @@ test('trendSignals rejects invalid options', () => {
   assert.equal(DEFAULT_REFRACTORY_DAYS, 3);
 });
 
-test('emergency classifier: recall 1.0 on labeled fixture, no false alarms, concern tier', () => {
+test('emergency classifier: tuning and adversarial sets exact, held-out set reported', () => {
   const { classifyEmergency } = require('../demo/emergency.js');
-  const fx = require('./fixtures/emergency-utterances.json');
-  const missed = fx.emergency.filter(t => !classifyEmergency(t).emergency);
-  const falseAlarms = fx.benign.filter(t => classifyEmergency(t).emergency);
-  const tp = fx.emergency.length - missed.length;
-  console.log(`emergency classifier: recall ${tp / fx.emergency.length}, precision ${tp / (tp + falseAlarms.length)}, n=${fx.emergency.length + fx.benign.length + fx.concern.length}`);
-  assert.deepEqual(missed, []);
-  assert.deepEqual(falseAlarms, []);
-  for (const t of fx.concern) {
-    const r = classifyEmergency(t);
-    assert.deepEqual([t, r.emergency, r.concern], [t, false, true]);
-  }
+  const { loadDataset, evaluate } = require('../scripts/eval-emergency.cjs');
+  const rows = loadDataset();
+  const run = split => evaluate(rows.filter(r => r.split === split), classifyEmergency);
+  for (const split of ['tuning', 'adversarial']) assert.deepEqual(run(split).errors, [], split);
+  const held = run('heldout');
+  console.log(`emergency classifier held-out (n=${held.n}): recall ${held.stats.emergency.recall.toFixed(2)}, precision ${held.stats.emergency.precision.toFixed(2)}`);
+  // Floors sit just under the measured held-out scores (0.73 / 0.80); raise them only with new held-out data.
+  assert.ok(held.stats.emergency.recall >= 0.7, 'held-out emergency recall');
+  assert.ok(held.stats.emergency.precision >= 0.75, 'held-out emergency precision');
   assert.equal(classifyEmergency(null).emergency, false);
 });
 

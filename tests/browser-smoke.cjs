@@ -167,6 +167,17 @@ test('demo pages render from file URLs without browser errors', async () => {
     assert.equal(study.config.secondSeed, true);
 
     const screenshots = process.env.CARERING_SCREENSHOTS;
+    await visit('emergency_alert.html');
+    await page.locator('#live-text').fill('119 불러줘');
+    await page.locator('#live-send').click();
+    assert.match(await content('#live-out'), /긴급.*어르신께 확인 중.*재시도 0회/s);
+    await page.locator('#ev-timeout').click();
+    assert.match(await content('#live-out'), /보호자에게 알림/);
+    await page.locator('#ev-timeout').click();
+    assert.match(await content('#live-out'), /재시도 1회/);
+    await page.locator('#ev-guardian_ack').click();
+    assert.match(await content('#live-out'), /해결됨/);
+
     if (screenshots) {
       await mkdir(screenshots, { recursive: true });
       await visit('app.html');

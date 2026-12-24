@@ -87,8 +87,8 @@ async function renderBenchmark() {
     };
   }
 
-  function fail() {
-    if (current === request) summary.textContent = 'Benchmark failed. Run it again to retry.';
+  function fail(message) {
+    if (current === request) summary.textContent = message ? 'Benchmark failed: ' + message : 'Benchmark failed. Run it again to retry.';
   }
 
   try {
@@ -97,9 +97,10 @@ async function renderBenchmark() {
       active.onmessage = ({ data }) => {
         active.terminate();
         try {
+          if (data.error) return fail(data.error);
           if (current === request) display(data);
-        } catch {
-          fail();
+        } catch (e) {
+          fail(e.message);
         }
       };
       active.onerror = () => {
@@ -121,8 +122,8 @@ async function renderBenchmark() {
       }
     }
     display({ primary: runs[0], secondary: runs[1] });
-  } catch {
-    fail();
+  } catch (e) {
+    fail(e.message);
   }
 }
 

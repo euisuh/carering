@@ -5,6 +5,7 @@
     "test": "node --test tests/analytics.test.cjs",
     "test:browser": "node --test tests/browser-smoke.cjs",
     "benchmark": "node scripts/generate-benchmark.cjs",
+    "eval:emergency": "node scripts/eval-emergency.cjs",
     "links": "python3 tests/check-links.py"
   },
   "devDependencies": {

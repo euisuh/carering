@@ -1,15 +1,29 @@
 // Keyword emergency classifier for Korean transcripts plus the escalation state machine.
 // Rule-based and conservative toward alarming: negation is judged per match (a negator directly
 // before/after the hit cancels only that hit), so a later "괜찮지 않아요" never hides an earlier distress phrase.
+// A fall is downgraded to concern only when "괜찮" is in the same short sentence and is affirmative.
 const EMERGENCY_PATTERNS = [
-  /살려\s*(주|줘)/, /도와\s*(주|줘)/, /숨(이|을)?\s*(안\s*쉬|못\s*쉬|막혀|차)/, /쓰러(졌|지|져)/, /넘어(졌|져)/,
+  /살려\s*(주|줘)(?!서)/, /도와\s*(주|줘)(?!서)/, /숨(이|을)?\s*(안\s*쉬|못\s*쉬|막혀|차)/, /쓰러(졌|지|져)/, /넘어(졌|져)/,
   /가슴(이|을)?\s*((?!안)\S+\s*)?(아파|아프|답답|쥐)/, /못\s*일어나/, /일어나지\s*(않|못)/, /의식이?\s*(없|흐려)/, /(^|\s)피가?\s*(나|많이)/,
+  /못\s*움직/, /움직(일 수|이지)\s*(없|못)/, /(?<!\d)119(?!\d)/, /(구급차|응급실)\S*\s*(좀\s*)?(불러|부르|전화|가야|가자|가줘|보내|와\s*줘|데려)/,
 ];
+// Softer signals: start confirming with the senior, no immediate guardian alert.
+const CONCERN_PATTERNS = [/쓰러질\s*것\s*같/];
 // A fall that the speaker immediately calls fine is a concern (start confirming), not an emergency.
 const FALL = /넘어(졌|져)|쓰러(졌|져)/;
 const NEG_AFTER = /^\s*하?[지진]?\s*(않|못)/;
 const NEG_BEFORE = /(안|못)\s*$/;
-const OK_AFTER = /괜찮(?!\s*[지진]?\s*(않|못))/;
+const NEG_ENDING = /[지진]\s*(않|못)|[을ㄹ]까/;
+
+// "Fine" only counts when it is in the same short sentence, not negated before or after, and not a question.
+function saysFine(rest) {
+  const seg = (rest.match(/^[^.?!]*[.?!]?/) || [''])[0].slice(0, 15);
+  const i = seg.indexOf('괜찮');
+  if (i < 0) return false;
+  if (NEG_BEFORE.test(seg.slice(0, i))) return false;
+  const tail = seg.slice(i + 2);
+  return !NEG_ENDING.test(tail) && !/\?$/.test(tail);
+}
 
 function classifyEmergency(text) {
   if (typeof text !== 'string') return { emergency: false, concern: false, matches: [] };
@@ -20,8 +34,13 @@ function classifyEmergency(text) {
     for (const hit of text.matchAll(re)) {
       const rest = text.slice(hit.index + hit[0].length);
       if (NEG_AFTER.test(rest) || NEG_BEFORE.test(text.slice(0, hit.index))) continue;
-      if (FALL.test(hit[0]) && OK_AFTER.test(rest)) { concern = true; continue; }
+      if (FALL.test(hit[0]) && saysFine(rest)) { concern = true; continue; }
       matches.push(hit[0].trim());
+    }
+  }
+  for (const pattern of CONCERN_PATTERNS) {
+    for (const hit of text.matchAll(new RegExp(pattern.source, 'g'))) {
+      if (!NEG_AFTER.test(text.slice(hit.index + hit[0].length))) concern = true;
     }
   }
   return { emergency: matches.length > 0, concern: concern && matches.length === 0, matches };

@@ -51,6 +51,16 @@
     /* Pulse animation */
     @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
     .pulse { animation: pulse 1.5s infinite; }
+    /* Live demo */
+    .live { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+    .live h2 { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.75rem; }
+    .live-row { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+    .live input { flex: 1; min-width: 12em; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; font: inherit; }
+    .live button { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem 0.75rem; font: inherit; cursor: pointer; }
+    .live button:hover:not(:disabled) { border-color: var(--muted); }
+    .live button:disabled { opacity: 0.4; cursor: default; }
+    .live-out { font-size: 13px; line-height: 1.7; color: #aaa; word-break: keep-all; }
+    .live-out b { color: var(--text); }
   </style>
 </head>
 <body>
@@ -112,10 +122,62 @@
     </div>
   </div>
 
+  <!-- Live demo -->
+  <div class="live">
+    <h2>실시간 시연 · 브라우저 안에서만 동작</h2>
+    <div class="live-row">
+      <input id="live-text" type="text" lang="ko" placeholder="예: 넘어졌는데 못 일어나겠어" aria-label="발화 입력">
+      <button id="live-send">분석</button>
+      <button id="live-mic" hidden>🎤 말하기</button>
+    </div>
+    <div class="live-row">
+      <button id="ev-senior_ok" disabled>어르신 확인</button>
+      <button id="ev-guardian_ack" disabled>보호자 확인</button>
+      <button id="ev-timeout" disabled>응답 없음 (시간 초과)</button>
+    </div>
+    <div class="live-out" id="live-out" aria-live="polite">문장을 입력하거나 말하면 분류 결과가 여기에 표시됩니다.</div>
+  </div>
+
   <!-- CTA Buttons -->
   <div class="btn-call">📞 지금 전화하기</div>
   <div class="btn-listen">🔊 녹음 듣기</div>
   <div class="btn-dismiss">오탐으로 처리하기</div>
 </div>
+<script src="emergency.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const LABEL = { idle: '대기', confirming: '어르신께 확인 중', guardian_alerted: '보호자에게 알림', resolved: '해결됨', escalated: '119 연결(최종 단계)' };
+  let state;
+  function render(note) {
+    const step = state ? state.step : 'idle';
+    $('live-out').innerHTML = (note ? note + '<br>' : '') + '단계: <b>' + LABEL[step] + '</b> · 재시도 <b>' + (state ? state.retries : 0) + '</b>회';
+    $('ev-senior_ok').disabled = !['confirming', 'guardian_alerted'].includes(step);
+    $('ev-guardian_ack').disabled = step !== 'guardian_alerted';
+    $('ev-timeout').disabled = !['confirming', 'guardian_alerted'].includes(step);
+  }
+  function analyze(text) {
+    text = text.trim();
+    if (!text) return;
+    const r = classifyEmergency(text);
+    const alarm = r.emergency || r.concern;
+    if (alarm) state = escalate(state, 'emergency');
+    render('"' + text.replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';') + '" → <b>' + (r.emergency ? '긴급' : r.concern ? '주의(확인 시작)' : '정상') + '</b>' + (r.matches.length ? ' (' + r.matches.join(', ') + ')' : ''));
+  }
+  $('live-send').onclick = () => analyze($('live-text').value);
+  $('live-text').onkeydown = e => { if (e.key === 'Enter') analyze(e.target.value); };
+  for (const ev of ['senior_ok', 'guardian_ack', 'timeout']) $('ev-' + ev).onclick = () => { state = escalate(state, ev); render(); };
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Recognition) {
+    const rec = new Recognition();
+    rec.lang = 'ko-KR';
+    rec.onresult = e => { const t = e.results[e.results.length - 1]; if (t.isFinal) { $('live-text').value = t[0].transcript; analyze(t[0].transcript); } };
+    rec.onerror = e => render('음성 인식 오류: ' + e.error + ' (텍스트로 입력하세요)');
+    $('live-mic').hidden = false;
+    $('live-mic').onclick = () => { try { rec.start(); } catch {} };
+  }
+  render();
+})();
+</script>
 </body>
 </html>

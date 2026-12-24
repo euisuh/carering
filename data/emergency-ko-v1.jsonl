@@ -1,0 +1,95 @@
+{"id": "ko-001", "text": "살려주세요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-002", "text": "살려 줘", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-003", "text": "도와주세요 쓰러졌어요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-004", "text": "도와줘", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-005", "text": "가슴이 너무 아파요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-006", "text": "가슴이 답답하고 아파요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-007", "text": "숨이 안 쉬어져요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-008", "text": "숨을 못 쉬겠어요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-009", "text": "숨이 막혀요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-010", "text": "넘어졌는데 못 일어나겠어", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-011", "text": "쓰러졌는데 일어나지 않아요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-012", "text": "피가 많이 나요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-013", "text": "피 나요 어떡해", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-014", "text": "의식이 흐려요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-015", "text": "의식이 없어요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-016", "text": "숨을 못 쉬겠어요 괜찮지 않아요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-017", "text": "도와주세요 아니야 진짜야", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-018", "text": "가슴이 아파요 안 괜찮아요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-019", "text": "괜찮다고 했는데 사실 숨이 막혀요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-020", "text": "아까는 괜찮았는데 지금 쓰러졌어요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-021", "text": "가슴이 쥐어짜듯 아파요 괜찮지 않아요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-022", "text": "오늘 안 아팠는데 지금은 피가 많이 나요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-023", "text": "머리가 안 아픈데 숨이 막혀요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-024", "text": "쓰러졌어요 괜찮지 않아요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-025", "text": "넘어졌어요 일어나지 못해요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-026", "text": "살려주세요 아니에요 진짜 살려주세요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-027", "text": "안 아파요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-028", "text": "가슴이 안 아파요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-029", "text": "쓰러지지 않았어요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-030", "text": "오늘 죽 먹었어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-031", "text": "뜨개질 거의 다 했어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-032", "text": "숨이 차지 않아요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-033", "text": "커피 나왔어요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-034", "text": "커피 많이 마셨어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-035", "text": "살려고 운동해요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-036", "text": "오래 살려면 걸어야지", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-037", "text": "꽃을 살려 두려고 물을 줬어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-038", "text": "피곤해서 일찍 잤어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-039", "text": "피아노 연습했어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-040", "text": "숨바꼭질 했어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-041", "text": "가슴이 아프지 않아요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-042", "text": "의식이 없지 않아요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-043", "text": "도와주지 않아도 돼요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-044", "text": "넘어지지 않았어요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-045", "text": "오늘 날씨 좋네요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-046", "text": "손주가 놀러 왔어", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-047", "text": "약 먹었어요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-048", "text": "가슴이 답답하지 않아요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-049", "text": "숨이 막히지 않아요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-050", "text": "피가 안 나요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-051", "text": "너무 괜찮아요", "label": "benign", "split": "tuning", "case": "rule-example"}
+{"id": "ko-052", "text": "넘어졌는데 괜찮아요", "label": "concern", "split": "tuning", "case": "rule-example"}
+{"id": "ko-053", "text": "쓰러졌었는데 괜찮아", "label": "concern", "split": "tuning", "case": "rule-example"}
+{"id": "ko-054", "text": "넘어졌지만 괜찮습니다", "label": "concern", "split": "tuning", "case": "rule-example"}
+{"id": "ko-055", "text": "계단에서 넘어졌어요 도와주세요", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-056", "text": "숨쉬기가 너무 힘들어요", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-057", "text": "가슴이 너무 답답해", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-058", "text": "아이고 쓰러졌네", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-059", "text": "누가 좀 도와줘요", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-060", "text": "머리에서 피가 나요", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-061", "text": "팔다리를 못 움직이겠어", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-062", "text": "몸이 안 움직여요", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-063", "text": "119에 전화해 줘", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-064", "text": "정신이 가물가물해요", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-065", "text": "욕실에서 넘어져서 일어날 수가 없어", "label": "emergency", "split": "heldout", "case": "natural"}
+{"id": "ko-066", "text": "구급차 좀 불러주세요", "label": "emergency", "split": "tuning", "case": "rule-example"}
+{"id": "ko-067", "text": "점심에 된장찌개 먹었어요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-068", "text": "무릎은 아프지만 걸을 만해요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-069", "text": "아침에 일찍 일어났어", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-070", "text": "피자 시켜 먹었어", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-071", "text": "도와줘서 고마워요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-072", "text": "어제 병원 다녀왔어요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-073", "text": "손녀 전화 받았어요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-074", "text": "오늘은 기분이 좋아요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-075", "text": "드라마에서 주인공이 쓰러졌어", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-076", "text": "이웃이 나를 도와주지 않았어", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-077", "text": "산책하다가 꽃 봤어", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-078", "text": "커피 한 잔 했어요", "label": "benign", "split": "heldout", "case": "natural"}
+{"id": "ko-079", "text": "넘어졌는데 별일 아니야", "label": "concern", "split": "heldout", "case": "natural"}
+{"id": "ko-080", "text": "미끄러졌는데 괜찮은 것 같아", "label": "concern", "split": "heldout", "case": "natural"}
+{"id": "ko-081", "text": "넘어졌는데 안 괜찮아요", "label": "emergency", "split": "adversarial", "case": "negation-before"}
+{"id": "ko-082", "text": "넘어졌는데 못 괜찮아요", "label": "emergency", "split": "adversarial", "case": "negation-before"}
+{"id": "ko-083", "text": "넘어졌는데 괜찮은 것 같지 않아요", "label": "emergency", "split": "adversarial", "case": "negation-after-long-ending"}
+{"id": "ko-084", "text": "넘어졌는데 괜찮을까요", "label": "emergency", "split": "adversarial", "case": "question"}
+{"id": "ko-085", "text": "넘어졌는데 괜찮아요?", "label": "emergency", "split": "adversarial", "case": "question"}
+{"id": "ko-086", "text": "넘어졌어요. 다리가 너무 아파서 못 움직여요. 밥은 괜찮아요", "label": "emergency", "split": "adversarial", "case": "unrelated-fine-nearby"}
+{"id": "ko-087", "text": "쓰러졌어요. 일어나 보려는데 아파요. 걱정 마 밥은 괜찮아요", "label": "emergency", "split": "adversarial", "case": "unrelated-fine-nearby"}
+{"id": "ko-088", "text": "119 불러줘", "label": "emergency", "split": "adversarial", "case": "explicit-help-request"}
+{"id": "ko-089", "text": "구급차 불러줘", "label": "emergency", "split": "adversarial", "case": "explicit-help-request"}
+{"id": "ko-090", "text": "못 움직여", "label": "emergency", "split": "adversarial", "case": "explicit-help-request"}
+{"id": "ko-091", "text": "움직일 수 없어요", "label": "emergency", "split": "adversarial", "case": "explicit-help-request"}
+{"id": "ko-092", "text": "움직이지 못해요", "label": "emergency", "split": "adversarial", "case": "explicit-help-request"}
+{"id": "ko-093", "text": "쓰러질 것 같아", "label": "concern", "split": "adversarial", "case": "near-fall"}
+{"id": "ko-094", "text": "쓰러질 것 같지 않아요", "label": "benign", "split": "adversarial", "case": "negated-or-numeric"}
+{"id": "ko-095", "text": "1190원 냈어", "label": "benign", "split": "adversarial", "case": "negated-or-numeric"}
