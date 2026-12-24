@@ -1,0 +1,16 @@
+name: Submit a Korean phrase
+description: Add a phrase to the held-out split of the emergency dataset
+labels: [dataset]
+body:
+  - type: input
+    id: text
+    attributes: {label: Phrase (Korean), description: "Write it yourself; do not paste real recordings or personal data."}
+    validations: {required: true}
+  - type: dropdown
+    id: label
+    attributes: {label: Label, options: [emergency, concern, benign]}
+    validations: {required: true}
+  - type: input
+    id: case
+    attributes: {label: Case, description: "e.g. natural, dialect, stt-noise"}
+    validations: {required: true}

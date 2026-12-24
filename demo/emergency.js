@@ -3,21 +3,22 @@
 // before/after the hit cancels only that hit), so a later "괜찮지 않아요" never hides an earlier distress phrase.
 // A fall is downgraded to concern only when "괜찮" is in the same short sentence and is affirmative.
 const EMERGENCY_PATTERNS = [
-  /살려\s*(주|줘)(?!서)/, /도와\s*(주|줘)(?!서)/, /숨(이|을)?\s*(안\s*쉬|못\s*쉬|막혀|차)/, /쓰러(졌|지|져)/, /넘어(졌|져)/,
+  /(살려|도와)\s*(줘|주세요|주십시오|줘요)(?!서)/, /숨(이|을)?\s*(안\s*쉬|못\s*쉬|막혀|차)/, /쓰러(졌|져)/, /넘어(졌|져)/,
   /가슴(이|을)?\s*((?!안)\S+\s*)?(아파|아프|답답|쥐)/, /못\s*일어나/, /일어나지\s*(않|못)/, /의식이?\s*(없|흐려)/, /(^|\s)피가?\s*(나|많이)/,
   /못\s*움직/, /움직(일 수|이지)\s*(없|못)/, /(?<!\d)119(?!\d)/, /(구급차|응급실)\S*\s*(좀\s*)?(불러|부르|전화|가야|가자|가줘|보내|와\s*줘|데려)/,
 ];
 // Softer signals: start confirming with the senior, no immediate guardian alert.
-const CONCERN_PATTERNS = [/쓰러질\s*것\s*같/];
+const CONCERN_PATTERNS = [/쓰러질\s*것\s*같/, /쓰러지(면|ㄹ까|겠)/];
 // A fall that the speaker immediately calls fine is a concern (start confirming), not an emergency.
 const FALL = /넘어(졌|져)|쓰러(졌|져)/;
 const NEG_AFTER = /^\s*하?[지진]?\s*(않|못)/;
-const NEG_BEFORE = /(안|못)\s*$/;
+const NEG_BEFORE = /(^|\s)(안|못)\s*$/;
 const NEG_ENDING = /[지진]\s*(않|못)|[을ㄹ]까/;
 
 // "Fine" only counts when it is in the same short sentence, not negated before or after, and not a question.
 function saysFine(rest) {
-  const seg = (rest.match(/^[^.?!]*[.?!]?/) || [''])[0].slice(0, 15);
+  // One '.' is not a boundary: speech-to-text punctuation is unreliable ("넘어졌어요. 괜찮아요").
+  const seg = (rest.replace(/^([^.?!]{0,15})\.\s*/, '$1 ').match(/^[^.?!]*[.?!]?/) || [''])[0].slice(0, 15);
   const i = seg.indexOf('괜찮');
   if (i < 0) return false;
   if (NEG_BEFORE.test(seg.slice(0, i))) return false;
@@ -49,7 +50,8 @@ function classifyEmergency(text) {
 // confirm senior → alert guardian → retry (up to maxRetries) → escalate. State is a plain object.
 function escalate(state = { step: 'idle', retries: 0 }, event, { maxRetries = 2 } = {}) {
   const { step, retries } = state;
-  if (!['emergency', 'senior_ok', 'guardian_ack', 'timeout'].includes(event)) throw new RangeError('Unknown event: ' + event);
+  if (!['emergency', 'senior_ok', 'guardian_ack', 'timeout', 'reset'].includes(event)) throw new RangeError('Unknown event: ' + event);
+  if (event === 'reset') return { step: 'idle', retries: 0 };
   if (step === 'escalated') return state;
   switch (event) {
     case 'emergency': return step === 'idle' || step === 'resolved' ? { step: 'confirming', retries: 0 } : state;

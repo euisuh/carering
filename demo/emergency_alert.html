@@ -134,6 +134,7 @@
       <button id="ev-senior_ok" disabled>어르신 확인</button>
       <button id="ev-guardian_ack" disabled>보호자 확인</button>
       <button id="ev-timeout" disabled>응답 없음 (시간 초과)</button>
+      <button id="ev-reset">처음부터</button>
     </div>
     <div class="live-out" id="live-out" aria-live="polite">문장을 입력하거나 말하면 분류 결과가 여기에 표시됩니다.</div>
   </div>
@@ -148,10 +149,10 @@
 (() => {
   const $ = id => document.getElementById(id);
   const LABEL = { idle: '대기', confirming: '어르신께 확인 중', guardian_alerted: '보호자에게 알림', resolved: '해결됨', escalated: '119 연결(최종 단계)' };
-  let state;
+  let state, listening = false;
   function render(note) {
     const step = state ? state.step : 'idle';
-    $('live-out').innerHTML = (note ? note + '<br>' : '') + '단계: <b>' + LABEL[step] + '</b> · 재시도 <b>' + (state ? state.retries : 0) + '</b>회';
+    $('live-out').innerHTML = (note ? note + '<br>' : '') + '단계: <b>' + LABEL[step] + '</b> · 재시도 <b>' + (state ? state.retries : 0) + '</b>회' + (listening ? '<br>듣는 중…' : '');
     $('ev-senior_ok').disabled = !['confirming', 'guardian_alerted'].includes(step);
     $('ev-guardian_ack').disabled = step !== 'guardian_alerted';
     $('ev-timeout').disabled = !['confirming', 'guardian_alerted'].includes(step);
@@ -166,15 +167,17 @@
   }
   $('live-send').onclick = () => analyze($('live-text').value);
   $('live-text').onkeydown = e => { if (e.key === 'Enter') analyze(e.target.value); };
-  for (const ev of ['senior_ok', 'guardian_ack', 'timeout']) $('ev-' + ev).onclick = () => { state = escalate(state, ev); render(); };
+  for (const ev of ['senior_ok', 'guardian_ack', 'timeout', 'reset']) $('ev-' + ev).onclick = () => { state = escalate(state, ev); render(); };
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (Recognition) {
     const rec = new Recognition();
     rec.lang = 'ko-KR';
     rec.onresult = e => { const t = e.results[e.results.length - 1]; if (t.isFinal) { $('live-text').value = t[0].transcript; analyze(t[0].transcript); } };
+    rec.onstart = () => { listening = true; render(); };
+    rec.onend = () => { listening = false; render(); };
     rec.onerror = e => render('음성 인식 오류: ' + e.error + ' (텍스트로 입력하세요)');
     $('live-mic').hidden = false;
-    $('live-mic').onclick = () => { try { rec.start(); } catch {} };
+    $('live-mic').onclick = () => { try { rec.start(); } catch (e) { render('음성 인식을 시작할 수 없습니다: ' + e.name); } };
   }
   render();
 })();

@@ -568,10 +568,30 @@ test('emergency classifier: tuning and adversarial sets exact, held-out set repo
   assert.equal(classifyEmergency(null).emergency, false);
 });
 
+test('emergency classifier: reviewer regressions', () => {
+  const { classifyEmergency: c } = require('../demo/emergency.js');
+  for (const t of ['한참 동안 쓰러져 있었어', '오랫동안 넘어져 있었어요', '밤새 방안 쓰러져 있었어', '살려주세요', '도와주세요']) assert.equal(c(t).emergency, true, t);
+  for (const t of ['도와주셔서 감사해요', '살려주셔서 고마워요', '아들이 이사 도와주고 갔어', '도와줘서 고마워', '안 쓰러졌어']) assert.equal(c(t).emergency, false, t);
+  assert.deepEqual([c('쓰러지면 어떡하지').emergency, c('쓰러지면 어떡하지').concern], [false, true]);
+  assert.deepEqual([c('넘어졌어요. 괜찮아요').emergency, c('넘어졌어요. 괜찮아요').concern], [false, true]);
+});
+
+test('emergency dataset: schema valid, ids unique', () => {
+  const { loadDataset } = require('../scripts/eval-emergency.cjs');
+  const rows = loadDataset();
+  assert.equal(new Set(rows.map(r => r.id)).size, rows.length);
+  for (const r of rows) {
+    assert.ok(['emergency', 'concern', 'benign'].includes(r.label), r.id);
+    assert.ok(['tuning', 'heldout', 'adversarial'].includes(r.split), r.id);
+    assert.ok(r.text && r.case, r.id);
+  }
+});
+
 test('escalation confirms, alerts the guardian, retries, then escalates', () => {
   const { escalate } = require('../demo/emergency.js');
   const run = events => events.reduce((state, event) => escalate(state, event), undefined);
   assert.deepEqual(run(['emergency']), { step: 'confirming', retries: 0 });
+  assert.deepEqual(run(['emergency', 'timeout', 'timeout', 'timeout', 'timeout', 'reset']), { step: 'idle', retries: 0 });
   assert.equal(run(['emergency', 'senior_ok']).step, 'resolved');
   assert.deepEqual(run(['emergency', 'timeout']), { step: 'guardian_alerted', retries: 0 });
   assert.equal(run(['emergency', 'timeout', 'guardian_ack']).step, 'resolved');

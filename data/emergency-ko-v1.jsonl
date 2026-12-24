@@ -93,3 +93,11 @@
 {"id": "ko-093", "text": "쓰러질 것 같아", "label": "concern", "split": "adversarial", "case": "near-fall"}
 {"id": "ko-094", "text": "쓰러질 것 같지 않아요", "label": "benign", "split": "adversarial", "case": "negated-or-numeric"}
 {"id": "ko-095", "text": "1190원 냈어", "label": "benign", "split": "adversarial", "case": "negated-or-numeric"}
+{"id": "ko-096", "text": "한참 동안 쓰러져 있었어", "label": "emergency", "split": "adversarial", "case": "long-lie-an-suffix"}
+{"id": "ko-097", "text": "오랫동안 넘어져 있었어요", "label": "emergency", "split": "adversarial", "case": "long-lie-an-suffix"}
+{"id": "ko-098", "text": "밤새 방안 쓰러져 있었어", "label": "emergency", "split": "adversarial", "case": "long-lie-an-suffix"}
+{"id": "ko-099", "text": "도와주셔서 감사해요", "label": "benign", "split": "adversarial", "case": "thanks-polite"}
+{"id": "ko-100", "text": "살려주셔서 고마워요", "label": "benign", "split": "adversarial", "case": "thanks-polite"}
+{"id": "ko-101", "text": "아들이 이사 도와주고 갔어", "label": "benign", "split": "adversarial", "case": "thanks-polite"}
+{"id": "ko-102", "text": "쓰러지면 어떡하지", "label": "concern", "split": "adversarial", "case": "future-worry"}
+{"id": "ko-103", "text": "넘어졌어요. 괜찮아요", "label": "concern", "split": "adversarial", "case": "stt-punctuation"}

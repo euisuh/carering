@@ -8,4 +8,6 @@
 
 All text is synthetic, written by the maintainers, not recorded from real speakers. It is small (about 90 rows) and not validated by older speakers or clinicians. Do not use it to certify a safety system.
 
+Contributions: submit phrases through the "Submit a Korean phrase" issue form. New rows go to `heldout` only, so the rules are never tuned against them; `npm test` validates label, split and unique ids. Adversarial rows added after review fix reported rule bugs.
+
 License: CC-BY-4.0 (attribute "CareRing"). Evaluate any classifier with `npm run eval:emergency -- --classifier ./path/to/module.js` (module exports `classifyEmergency(text) -> {emergency, concern}`).
